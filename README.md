@@ -1,7 +1,7 @@
 # Skills
 
-Cada carpeta contiene una skill con sus instrucciones, scripts y recursos.
+Each folder contains a skill, its instructions, scripts, and supporting assets.
 
 ## [ui-motion-video](ui-motion-video/SKILL.md)
 
-Crea demos de producto con HTML/CSS, Three.js y FFmpeg. El ejemplo usa las fotos y fuentes del proyecto Granea. Para ejecutarlo desde la raíz de Granea con ambos repositorios en la misma carpeta, usa `skill=../skills/ui-motion-video` en los comandos de la guía.
+Create animated product demos with HTML, CSS, Three.js, and FFmpeg. The example uses photos and fonts from Granea. If both repositories share a parent directory, run the example from the Granea root and set `skill=../skills/ui-motion-video` in the setup commands.

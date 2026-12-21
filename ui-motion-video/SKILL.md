@@ -1,37 +1,39 @@
 ---
 name: ui-motion-video
-description: Crea o revisa demos animados de apps, teasers de producto, historias y reels mediante una réplica HTML/CSS de la interfaz, proyección de fotogramas en Three.js, cámara con perspectiva y render determinista a MP4. Úsala para mostrar interacciones y resultados de una app en vídeo.
+description: Create or review animated app demos, product teasers, stories, and reels using an HTML/CSS replica of the interface, Three.js perspective projection, and deterministic MP4 rendering. Use this skill to show how user interactions change the result on screen.
 ---
 
-# Vídeos de producto con una interfaz animada
+# Animated product videos
 
-## Diseña una historia visual
+## Plan the visual story
 
-Identifica el resultado que despierta curiosidad, la acción que lo produce y el canal de destino. Para una historia de expectativa como la de Granea, usa por defecto formato vertical 1080 × 1920, 30 fps, unos 20 segundos, sin pista de audio, nombre comercial, logo ni llamada a descargar. Así se puede añadir una canción en Instagram. En un lanzamiento con marca, adapta el cierre y el sonido al encargo.
+Identify the result that will spark curiosity, the action that produces it, and where the video will appear. For an unbranded teaser like the Granea Instagram story, default to a vertical 1080 × 1920 video at 30 fps lasting about 20 seconds. Leave out the audio track, product name, logo, and download prompt so the creator can add music in Instagram. For a branded launch, tailor the ending and sound to the brief.
 
-Empieza con el resultado o una transformación reconocible. Mantén la misma foto y el mismo punto de interés al entrar al editor. Cada gesto debe explicar un cambio visible. Deja tiempo para leer el control y apreciar la foto después. Termina con una composición que conecte con el inicio al repetir el vídeo.
+Open with the result or a recognizable transformation. Keep the same photo and focal point as you enter the editor. Show the effect of each gesture and give viewers time to read the control and see the result. Compose the last shot so it flows into the first when the video loops.
 
-Para subir la energía usa desplazamientos con aceleración y frenado, acercamientos puntuales, recortes coordinados, fotos en abanico o un mosaico que converja en una imagen. Evita flashes, alternancias rápidas de color, pulsos repetidos de zoom y cambios de brillo del cuadro completo. Si hay música, sincroniza acciones significativas y deja pausas visuales.
+Build energy with eased camera moves, selective close-ups, coordinated crops, a fan of prints, or a mosaic that converges on one image. Avoid flashes, rapid color changes, repeated zoom pulses, and sudden changes in full-frame brightness. When using music, sync key actions to the beat and leave room for visual pauses.
 
-## Construye la escena
+## Build the scene
 
-- Contrasta pantallas con capturas actuales y código del producto. Superpón una captura a la réplica a igual escala para revisar tipografía, espaciado, iconos y estados. Usa fotos autorizadas y evita incluir datos personales.
-- Separa interfaz, contenido y cámara. Recrea controles con HTML, CSS y SVG. Usa perspective, transform-origin y rotaciones para dirigir la mirada. Para una cámara 3D más compleja, proyecta las capas renderizadas como texturas en planos separados. Mantén nítidos el texto y el control activo.
-- Implementa window.draw(t) con tiempo absoluto en segundos. Calcula desde cero la posición, selección, recortes, filtros, opacidades y visibilidad. Espera fuentes, imágenes y escenas anidadas antes de devolver cada cuadro. Evita depender del cuadro anterior, del reloj real o de aleatoriedad sin semilla.
-- Prefiere renders reales del motor del producto para demostrar fidelidad. Si simulas los filtros o el disparo, indícalo al entregar. Comprueba que los cambios mostrados corresponden a funciones disponibles.
+- Check the replica against current product code and screenshots. Overlay a native screenshot at the same scale to compare typography, spacing, icons, and control states. Use authorized photos and keep personal data out of the frame.
+- Separate the interface, content, and camera. Recreate controls with HTML, CSS, and SVG. Use `perspective`, `transform-origin`, and rotation to guide attention. For more complex 3D shots, map rendered layers onto separate planes. Keep text and the active control sharp.
+- Implement `window.draw(t)` using absolute time in seconds. Recompute positions, selections, crops, filters, opacity, and visibility on every call. Wait for fonts, images, and nested scenes before returning each frame. Avoid dependencies on previous frames, wall-clock time, or unseeded randomness.
+- Prefer images rendered by the product itself when visual accuracy matters. Verify that the product supports each interaction. Disclose simulated filters or camera captures when delivering the video.
 
-## Del DOM al espacio 3D
+## Project the DOM into 3D
 
-El flujo principal captura la interfaz 2D como PNG en cada instante t = índice / 30. El segundo pase usa ese PNG como textura sRGB en un plano de Three.js, lo proyecta con una cámara de perspectiva y aplica desenfoque según la distancia al foco. FFmpeg recibe las imágenes en orden, aunque las páginas se dibujen en paralelo. Para evitar duplicar la perspectiva, neutraliza los giros CSS del ejemplo cuando quieras dirigir toda la cámara desde Three.js.
+The first pass captures the 2D interface as a PNG at `t = frameIndex / 30`. The second pass maps that PNG onto a Three.js plane as an sRGB texture, projects it through a perspective camera, and varies blur with distance from the focal plane. FFmpeg receives frames in order even when multiple pages render in parallel. Disable the example's CSS rotations when controlling all perspective through Three.js.
 
-1. Define planos con tiempos, gesto, objeto enfocado, resultado visible y transición. Anima el cursor en las coordenadas de la interfaz antes de proyectar. Si el encargo lleva audio, genera cada tic al cruzar una marca del dial con el mismo reloj virtual.
-2. Usa SAVE_UI=1 solo en las pruebas para guardar el PNG previo a la proyección. Para comparar con una captura nativa, iguala el encuadre, densidad, foto y estado del control. Desactiva la cámara de la escena. Ejecuta `magick compare -metric RMSE nativa.png replica.png diferencia.png`. El código 1 indica diferencias. Revisa el mapa por regiones, corrige y repite. No afirmes fidelidad de píxel sin una referencia comparable.
-3. Desde la carpeta de producción ejecuta `python3 -m http.server 8765 --bind 127.0.0.1` y abre `http://127.0.0.1:8765/studio.html`. Carga el PNG de prueba. Ajusta giro, inclinación, zoom, foco y apertura sobre la imagen fija. Traslada los valores a camera.mjs en orden temporal y comprueba los puntos intermedios. El estudio no guarda cambios automáticamente. Detén el servidor al terminar.
-4. Mantén el formato del plano y el viewport alineados. Para otro formato adapta juntos render.mjs, studio.html, la resolución del shader y la escena. Evita bordes vacíos al girar. Usa apertura cero en planos frontales con texto pequeño.
+1. Plan each shot's timing, gesture, focal point, visible result, and transition. Animate the cursor in interface coordinates before projection. For tactile audio, use the same virtual clock to trigger a tick each time the cursor crosses a dial mark.
+2. Use `SAVE_UI=1` during previews to save the PNG before projection. To compare it with a native screenshot, match framing, pixel density, photo, and control state. Disable camera transforms in the scene. Run `magick compare -metric RMSE native.png replica.png diff.png`. Exit code 1 indicates differences. Inspect the difference image by region, adjust the replica, and repeat. Only claim pixel accuracy when a comparable reference supports it.
+3. From the production folder, run `python3 -m http.server 8765 --bind 127.0.0.1` and open `http://127.0.0.1:8765/studio.html`. Load a preview PNG and adjust pitch, yaw, roll, zoom, focus, and aperture on the still frame. The studio does not save changes automatically. Copy the values into `camera.mjs` in chronological order and check the interpolated frames. Stop the server when finished.
+4. Match the plane's aspect ratio to the viewport. When changing formats, update `render.mjs`, `studio.html`, shader resolution, and scene dimensions together. Check rotated shots for exposed edges. Set aperture to zero for front-facing shots with small text.
 
-## Renderiza y revisa
+## Render and review
 
-El ejemplo incluido reproduce el teaser de Granea. Desde la raíz del proyecto, copia las escenas y el estudio a una carpeta nueva de primer nivel para resolver las rutas de fotos y fuentes. Para otro producto sustituye los recursos y la interfaz. El ejemplo usa ig.html como montaje, ig-editor.html para cámara y ajustes, y stage.html para el editor de presets. La línea de tiempo del montaje determina qué fragmentos se ven.
+The example recreates the Granea teaser. Run the commands from the Granea project root so the new production folder can resolve relative paths to photos and fonts. For another product, replace the assets and interface. The timeline in `ig.html` selects shots from `ig-editor.html` for the camera and adjustments and `stage.html` for the preset editor.
+
+Install Node.js, pnpm, FFmpeg, ffprobe, and Python 3. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
 
 ```sh
 skill=.agents/skills/ui-motion-video
@@ -40,13 +42,11 @@ cp "$skill"/assets/* "$out/"
 echo '{"private":true}' > "$out/package.json"
 pnpm --dir "$out" add three@0.187.0 playwright-core@1.66.1
 pnpm --dir "$out" exec playwright-core install chromium --only-shell
-SAVE_UI=1 node "$skill/scripts/render.mjs" "$out/ig.html" "$out/prueba.mp4" 20 0.5 3 7 12 15 17 19.9
-node "$skill/scripts/render.mjs" "$out/ig.html" "$out/historia.mp4" 20
-python3 "$skill/scripts/review.py" "$out/historia.mp4"
+SAVE_UI=1 node "$skill/scripts/render.mjs" "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
+node "$skill/scripts/render.mjs" "$out/ig.html" "$out/story.mp4" 20
+python3 "$skill/scripts/review.py" "$out/story.mp4"
 ```
 
-Usa Node, playwright-core, Chromium, FFmpeg, ffprobe y Python 3. El render busca playwright-core desde la carpeta de la escena o desde el directorio de ejecución. Si falta, instala con pnpm en la carpeta de producción aislada. Configura CHROME con la ruta del ejecutable si Chromium no está en la ubicación de Playwright. En Granea las fuentes Inter requieren las dependencias de apps/mobile.
+Extra timestamps produce preview images only. Inspect cuts, readability at phone size, and platform safe areas. The full render produces a silent MP4. If the brief calls for audio, mix it afterward and check duration and peak levels. Preserve previous versions.
 
-Con tiempos adicionales el render solo genera imágenes de prueba. Inspecciona los cortes, la legibilidad a tamaño de teléfono y los márgenes de la plataforma. El render completo genera un MP4 silencioso. Para una variante con audio mezcla después y revisa duración y picos. Conserva versiones anteriores.
-
-Abre el mosaico generado por review.py. Comprueba metadatos, continuidad y los instantes señalados. La detección de picos de luminancia media es orientativa y puede omitir destellos parciales. Revisa también los cambios de escena en movimiento. Corrige y vuelve a renderizar si hay saltos, recursos vacíos o rótulos cortados. Entrega el vídeo, identifica simulaciones y conserva las fuentes editables. Publicar requiere autorización.
+Open the contact sheet generated by `review.py`. Check the metadata, continuity, and flagged frames. The average-brightness check can miss localized flashes, so also watch transitions in motion. Fix jumps, missing assets, or clipped labels and render again. Deliver the video, identify simulations, and retain editable sources. Publishing requires authorization.
