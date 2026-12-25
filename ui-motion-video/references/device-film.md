@@ -32,34 +32,24 @@ Use two to five words per shot. Pair a roman line with a larger italic accent li
 
 ## Build
 
-From the project root:
+On Linux or macOS, `setup.sh` installs whatever is missing among Bun, FFmpeg, and Chromium, and creates a folder with a working example:
 
 ```sh
-skill=.agents/skills/ui-motion-video
-out=$(mktemp -d ./film-XXXXXX); mkdir "$out/media"
-cp "$skill"/assets/device/* "$out/"
-echo '{"private":true}' > "$out/package.json"
-(cd "$out" && bun add three@0.187.0 playwright-core@1.66.1)
+sh .agents/skills/ui-motion-video/scripts/setup.sh app film   # phone
+sh .agents/skills/ui-motion-video/scripts/setup.sh web film   # laptop, browser window, and phone
+cd film
+./motion serve                                # scrub the timeline in a browser
+./motion render-device wide still- 0.5 2.4 5  # stills only
+./motion render-device wide wide.mp4
+./motion render-device reel reel.mp4
 ```
 
-For a mobile app, start from `scene.ts`: add `title.ttf`, `title-italic.ttf`, `label.ttf`, `before.jpg`, and `after.jpg` to `media`, or edit the lists at the end of the file. For a website, start from the web example, which needs no media:
+`./motion NAME` runs any script of the skill from the production folder, and `./motion bun add PACKAGE` adds a dependency. Run the setup with permission from the user, since it downloads about 600 MB the first time. Downloads go to `~/.local/share/ui-motion-video` and Playwright's cache. If Chromium lacks system libraries, the setup prints the command that installs them. It needs an administrator, so let the user run it.
 
-```sh
-mv "$out/scene-web.ts" "$out/scene.ts"
-(cd "$out" && bun add @fontsource/instrument-serif @fontsource/inter)
-```
+- **App example:** replace `media/before.jpg` and `media/after.jpg`, which start as sample gradients.
+- **Web example:** `dashboard.ts` draws an interface with invented data. Replace it with the product's screens, drawn from its code or captured at 2x, and never present sample figures as real.
 
-`dashboard.ts` draws its sample interface with invented data. Replace it with the product's screens, drawn from its code or captured at 2x, and never present sample figures as real. Set `CHROME` to a Chromium executable. Then, from the production folder:
-
-```sh
-bun ../.agents/skills/ui-motion-video/scripts/render-device.ts wide still- 0.5 2.4 5   # stills only
-bun ../.agents/skills/ui-motion-video/scripts/render-device.ts wide wide.mp4
-bun ../.agents/skills/ui-motion-video/scripts/render-device.ts reel reel.mp4
-```
-
-To scrub the timeline in a browser, run `scripts/serve.ts` from the production folder and open the address it prints. It converts the TypeScript files on request.
-
-The renderer uses the GPU through ANGLE and prints which one it found. Set `GL="--use-angle=swiftshader"` where there is none. `PAGES` sets how many pages render in parallel.
+The renderer prints the graphics card it found. Without one it draws with the processor, which takes several seconds per frame. `GL` overrides Chromium's graphics flags, `CHROME` selects another browser, and `PAGES` sets how many pages render in parallel.
 
 - **Interface:** draw it on the `ui` canvas at three times the product's size in points. Take sizes, colors, icons, and strings from the product code. Use real screenshots where the result depends on native code.
 - **Poses:** each `device.pose` key is `[time, point on the device, place in the frame, scale, [pitch, yaw, roll]]`. Anchor macros to the control with `device.uv(x, y)`. Interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop.
@@ -81,7 +71,7 @@ To animate a slider, render the value in steps, such as every 4 points, and blen
 
 ## Music and sound
 
-Choose the music before fixing the timeline. `scripts/beats.ts` prints the tempo, first beat, and energy per bar. Set the beat length from it, start the track so that its fullest section enters on the key shot, and cut on a beat to reach its ending. Check the license and hand over the required credit.
+Choose the music before fixing the timeline. `./motion beats song.mp3` prints the tempo, first beat, and energy per bar. Set the beat length from it, start the track so that its fullest section enters on the key shot, and cut on a beat to reach its ending. Check the license and hand over the required credit.
 
 Synthesize shutters, wheel ticks, and sweeps at the same beats as the gestures. Lower the music under them with `sidechaincompress` and normalize to -14 LUFS with peaks at or below -1 dBTP. Also deliver a silent copy.
 
@@ -97,10 +87,9 @@ Compose the cover as its own picture. A frame from the video with type over it l
 `window.cover` in `scene.ts` draws the background and title, poses the phone, and stacks the layers from back to front with their shadows. The person is a plane inside the 3D scene, so it always follows the phone's perspective. From the production folder:
 
 ```sh
-s=../.agents/skills/ui-motion-video/scripts
-bun add onnxruntime-node
-bun $s/cutout.ts media/after.jpg media/person.png
-COVER=1 bun $s/render-device.ts reel cover.png
+./motion bun add onnxruntime-node
+./motion cutout media/after.jpg media/person.png
+COVER=1 ./motion render-device reel cover.png
 ```
 
 Set the photo's x, y, and width in interface points, and use the same values in `drawUI` so the picture on the screen and the cutout line up. `clip` is the y where the person ends, normally the bottom of the viewfinder. To put an object in front, add it to the scene and append a layer to `stack`.
@@ -109,4 +98,4 @@ The first cutout downloads a 214 MB model to `~/.cache/ui-motion-video`, or to `
 
 ## Review
 
-Render a contact sheet of stills for each format before the full render, with frames from the middle of every transition. Look for type over the phone, exposed edges, reflections that hide the screen, and subjects cut by the crop. Then run `scripts/review.ts` on the final files. Cuts in a fast montage are not flashes, but keep full-frame changes under about three per second.
+Render a contact sheet of stills for each format before the full render, with frames from the middle of every transition. Look for type over the phone, exposed edges, reflections that hide the screen, and subjects cut by the crop. Then run `./motion review` on the final files. Cuts in a fast montage are not flashes, but keep full-frame changes under about three per second.

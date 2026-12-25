@@ -34,24 +34,24 @@ The first pass captures the 2D interface as a PNG at `t = frameIndex / 30`. The 
 
 1. Plan each shot's timing, gesture, focal point, visible result, and transition. Animate the cursor in interface coordinates before projection. For tactile audio, use the same virtual clock to trigger a tick each time the cursor crosses a dial mark.
 2. Use `SAVE_UI=1` during previews to save the PNG before projection. To compare it with a native screenshot, match framing, pixel density, photo, and control state. Disable camera transforms in the scene. Run `magick compare -metric RMSE native.png replica.png diff.png`. Exit code 1 indicates differences. Inspect the difference image by region, adjust the replica, and repeat. Only claim pixel accuracy when a comparable reference supports it.
-3. From the production folder, run `bun <skill>/scripts/serve.ts` and open `http://127.0.0.1:8765/studio.html`. Load a preview PNG and adjust pitch, yaw, roll, zoom, focus, and aperture on the still frame. The studio does not save changes automatically. Copy the values into `camera.ts` in chronological order and check the interpolated frames. Stop the server when finished.
+3. From the production folder, run `sh <skill>/scripts/run.sh serve` and open `http://127.0.0.1:8765/studio.html`. Load a preview PNG and adjust pitch, yaw, roll, zoom, focus, and aperture on the still frame. The studio does not save changes automatically. Copy the values into `camera.ts` in chronological order and check the interpolated frames. Stop the server when finished.
 4. Match the plane's aspect ratio to the viewport. When changing formats, update `render.ts`, `studio.html`, shader resolution, and scene dimensions together. Check rotated shots for exposed edges. Set aperture to zero for front-facing shots with small text.
 
 ## Render and review
 
 The example recreates the Granea teaser. Run the commands from the Granea project root so the new production folder can resolve relative paths to photos and fonts. For another product, replace the assets and interface. The timeline in `ig.html` selects shots from `ig-editor.html` for the camera and adjustments and `stage.html` for the preset editor.
 
-Install Bun 1.3 or later, FFmpeg, and ffprobe. Every script is TypeScript that Bun runs directly. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
+Run `sh "$skill/scripts/setup.sh"` once on Linux or macOS. It installs whatever is missing among Bun, FFmpeg, and Chromium. Every script is TypeScript, and `run.sh` starts it with those tools. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
 
 ```sh
 skill=.agents/skills/ui-motion-video
 out=$(mktemp -d ./teaser-XXXXXX)
 cp "$skill"/assets/*.* "$out/"
 echo '{"private":true}' > "$out/package.json"
-(cd "$out" && bun add three@0.187.0 playwright-core@1.66.1 && bunx playwright-core install chromium --only-shell)
-SAVE_UI=1 bun "$skill/scripts/render.ts" "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
-bun "$skill/scripts/render.ts" "$out/ig.html" "$out/story.mp4" 20
-bun "$skill/scripts/review.ts" "$out/story.mp4"
+(cd "$out" && sh "../$skill/scripts/run.sh" bun add three@0.187.0 playwright-core@1.66.1)
+SAVE_UI=1 sh "$skill/scripts/run.sh" render "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
+sh "$skill/scripts/run.sh" render "$out/ig.html" "$out/story.mp4" 20
+sh "$skill/scripts/run.sh" review "$out/story.mp4"
 ```
 
 Extra timestamps produce preview images only. Inspect cuts, readability at phone size, and platform safe areas. The full render produces a silent MP4. If the brief calls for audio, mix it afterward and check duration and peak levels. Preserve previous versions.

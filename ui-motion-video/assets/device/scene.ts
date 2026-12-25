@@ -131,7 +131,12 @@ window.cover = async () => {
 }
 
 window.ready = (async () => {
-  await fonts({ Title: 'media/title.ttf', TitleItalic: 'media/title-italic.ttf', Label: 'media/label.ttf' })
+  const files = 'node_modules/@fontsource'
+  await fonts({
+    Title: `${files}/instrument-serif/files/instrument-serif-latin-400-normal.woff2`,
+    TitleItalic: `${files}/instrument-serif/files/instrument-serif-latin-400-italic.woff2`,
+    Label: `${files}/inter/files/inter-latin-500-normal.woff2`,
+  })
   images = await pictures({ before: 'media/before.jpg', after: 'media/after.jpg' })
   await window.draw(0)
 })()

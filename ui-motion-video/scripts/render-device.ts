@@ -2,25 +2,29 @@
 // Con tiempos solo guarda fotogramas. FROM y TO limitan los fotogramas, para rehacer un tramo.
 // COVER=1 guarda en su lugar la portada: bun render-device.ts reel portada.png
 import { resolve } from 'node:path'
-import { openBrowser } from './browser.ts'
+import { openGraphics } from './browser.ts'
 import { encoder } from './media.ts'
 import { serve } from './serve.ts'
 import type {} from '../assets/device/timeline.ts'
 
 const [format, output, ...times] = process.argv.slice(2)
 if ((format !== 'wide' && format !== 'reel') || !output) throw new Error('render-device.ts wide|reel salida.mp4 [tiempos…]')
-const { CHROME: _, COVER, FROM = 0, TO = Infinity, PAGES = 3, GL = '--use-angle=gl-egl --ignore-gpu-blocklist --enable-gpu', SCENE = '.' } = process.env
+const { COVER, FROM = 0, TO = Infinity, SCENE = '.' } = process.env
 const root = resolve(SCENE)
 const server = serve(root)
-const browser = await openBrowser(root, GL.split(' '))
+const { browser, gpu, software } = await openGraphics(root)
+// Sin tarjeta gráfica cada página ya ocupa todos los núcleos.
+const count = Number(process.env.PAGES ?? (software ? 1 : 3))
 const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
 let video: ReturnType<typeof encoder> | undefined
 try {
   const open = async () => {
     const page = await browser.newPage()
+    page.setDefaultTimeout(300_000)
     page.on('pageerror', error => console.error('PAGE', error.message))
     page.on('console', message => {
-      if (['error', 'warning'].includes(message.type())) console.error(message.text().slice(0, 400))
+      const noise = message.text().includes('GPU stall due to ReadPixels')
+      if (['error', 'warning'].includes(message.type()) && !noise) console.error(message.text().slice(0, 400))
     })
     await page.goto(`${server.url.href}index.html?f=${format}`)
     await page.waitForFunction(() => window.ready)
@@ -28,17 +32,13 @@ try {
     return page
   }
   const first = await open()
-  const [duration, gpu] = await first.evaluate(() => {
-    const gl = document.createElement('canvas').getContext('webgl')
-    const info = gl?.getExtension('WEBGL_debug_renderer_info')
-    return [window.duration, info ? String(gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'GPU desconocida'] as const
-  })
+  const duration = await first.evaluate(() => window.duration)
   console.log(duration, gpu)
   if (COVER) await Bun.write(output, bytes(await first.evaluate(() => window.cover())))
   else {
     const stills = times.length > 0
     const frames = stills ? times.map(Number) : Array.from({ length: Math.round(duration * 30) }, (_, i) => i / 30).slice(Number(FROM), Number(TO))
-    const pages = [first, ...(await Promise.all(Array.from({ length: stills ? 0 : Number(PAGES) - 1 }, open)))]
+    const pages = [first, ...(await Promise.all(Array.from({ length: stills ? 0 : count - 1 }, open)))]
     if (!stills) video = encoder(output)
     const start = performance.now()
     for (let i = 0; i < frames.length; i += pages.length) {
