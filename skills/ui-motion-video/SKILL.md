@@ -1,6 +1,11 @@
 ---
 name: ui-motion-video
 description: Create or review animated demos of mobile apps, websites, and SaaS products, plus teasers, stories, and reels, with a 3D phone, laptop, or browser window, an accurate replica of the interface, motion blur, music synced to the cuts, deterministic MP4 rendering, and a matching cover image. Use this skill to show how user interactions change the result on screen.
+license: MIT
+compatibility: Linux or macOS. The setup script downloads Bun, FFmpeg, and Chromium when they are missing.
+metadata:
+  author: nexckycort
+  version: '1.0.0'
 ---
 
 # Animated product videos

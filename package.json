@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc"
+    "check": "tsc && bun scripts/validate.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
