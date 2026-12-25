@@ -85,6 +85,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
   camera.position.z = VH / 2 / Math.tan((fov * Math.PI) / 360)
   const environment = (scene.environment = studioLight(renderer))
   const devices: Device[] = []
+  const panels: THREE.Group[] = []
   const refresh = () => {
     for (const { group, texture } of devices) if (group.visible) texture.needsUpdate = true
   }
@@ -134,6 +135,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
     const group = new THREE.Group().add(hole, shadow, card)
     group.visible = false
     body.group.add(group)
+    panels.push(group)
     return {
       lift(amount) {
         group.visible = amount > 0.001
@@ -216,6 +218,8 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
 
   /** Dibuja el fotograma. `set` coloca la escena en cada instante mientras el obturador está abierto. */
   function render3D(set: (time: number) => void, time: number) {
+    // Cada plano levanta los suyos en `set`. Sin esto quedarían los del plano dibujado antes.
+    for (const panel of panels) panel.visible = false
     refresh()
     accumulate(count, 0, i => set(time + ((i + 0.5) / count - 0.5) * shutter))
     g.drawImage(renderer.domElement, 0, 0, W, H)

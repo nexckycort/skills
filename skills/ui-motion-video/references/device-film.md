@@ -26,7 +26,7 @@ Use two to five words per shot. Pair a roman line with a larger italic accent li
 `add(factory, canvas)` puts a device on the stage, and the canvas sets the proportions of its screen. A stage can hold several devices, and two of them can share a canvas. Choose which ones appear in a shot with `only()`. All models are generic: do not add the logo or distinctive parts of a real brand.
 
 - **Laptop lid:** the screen is the device's origin and the base turns around the hinge. To open the lid while the base stays still, add `112 - angle` to the pitch of the pose, as `opening` does in `scene-web.ts`.
-- **Layers:** `device.panel(area, under)` lifts a card off the page with `lift(height)`. Pass the page color as `under` to fill the hole. Lift three to five cards, one after another, and lower them before the shot ends.
+- **Layers:** `device.panel(area, under)` lifts a card off the page with `lift(height)`. Pass the page color as `under` to fill the hole. Lift three to five cards, one after another. Call `lift` inside `render3D`: panels go back down at the start of every frame, so a shot never inherits the cards of another.
 - **Several devices:** drive every screen with the same value so they change together. Bring the smaller device forward with `group.position.z`.
 - **Desktop pages in 9:16:** the full page is too small to read. Show the whole device briefly, then stay in macros of one card or control.
 
@@ -59,6 +59,16 @@ Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the t
 - **Files:** `engine.ts` holds the stage, poses, panels, blur, and cover layers. `phone.ts`, `laptop.ts`, and `browser.ts` are the models, built with `shapes.ts`. `motion.ts` has the easings and animated type. Most productions only change `scene.ts`.
 - **Motion blur:** each frame averages 28 renders. If fast spins show separate copies of an edge, shorten `shutter` before raising `samples`.
 - **Glass:** Three.js ignores `envMapIntensity` when the environment comes from the scene. Assign `envMap` to the material, or its reflections will wash out the screen.
+
+## Start from a screen recording
+
+A recording of the real app gives exact type, spacing, and animations. Ask for one when the source code is not available.
+
+- **Frames:** extract only the useful ranges as JPEG with FFmpeg at 30 fps, and draw them on a `ui` canvas of the same size. Load them with `onload` and skip `decode()`, since hundreds of decoded full-size frames do not fit in memory.
+- **Loops:** play short clips forward and backward so the end of the recording never shows. Skip frames where the content is still fading in.
+- **Privacy:** leave out the home screen, names, faces, photos, and unflattering real figures. Redraw the status bar.
+- **Missing states:** draw completed, success, or empty states on top of the real frame, copying sizes and colors from the store screenshots. Tell the user which states are recreated and which figures are samples.
+- **Cutouts:** illustrations on plain white can be keyed out by brightness. Place them on the brand color, or let one leave the phone on the cover.
 
 ## Photos
 
