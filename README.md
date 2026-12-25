@@ -21,3 +21,7 @@ Windows is not supported.
 ## Development
 
 Run `bun install` and `bun run check` to type-check the skills.
+
+## License
+
+[MIT](LICENSE)
