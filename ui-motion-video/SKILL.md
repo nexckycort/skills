@@ -1,9 +1,17 @@
 ---
 name: ui-motion-video
-description: Create or review animated app demos, product teasers, stories, and reels using an HTML/CSS replica of the interface, Three.js perspective projection, and deterministic MP4 rendering. Use this skill to show how user interactions change the result on screen.
+description: Create or review animated app demos, product teasers, stories, and reels with a 3D phone, an accurate replica of the interface, motion blur, music synced to the cuts, deterministic MP4 rendering, and a matching cover image. Use this skill to show how user interactions change the result on screen.
 ---
 
 # Animated product videos
+
+## Choose the approach
+
+- **3D device film** (`assets/device`, default for launches and product demos). A modeled phone flies through the frame, spins, and lets the camera enter its lens, with real motion blur, full-bleed photos, and large type. Read [references/device-film.md](references/device-film.md) before planning the shots.
+- **Projected interface** (`assets/ig.html` and `scripts/render.mjs`). One HTML interface fills the frame in perspective. It suits short unbranded teasers and close-ups of a single control. The sections below describe it.
+- **Cover image** (`scripts/cover.py`). A still in which the subject steps out of the 3D phone. Follow the Cover section of [references/device-film.md](references/device-film.md).
+
+When the user shares a reference video, first extract two frames per second into contact sheets and list its cuts. Write down the shot list, tempo, and what makes each shot work, then plan at least one moment that the reference does not have. Never copy its photos, copy, or brand.
 
 ## Plan the visual story
 
