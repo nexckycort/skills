@@ -1,6 +1,6 @@
 // bun render.ts escena.html salida.mp4 segundos [tiempos…]   Con tiempos solo guarda fotogramas. SAVE_UI=1 guarda también la interfaz sin proyectar.
 import { existsSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Pose } from '../assets/camera.ts'
 import { openBrowser } from './browser.ts'
@@ -22,26 +22,26 @@ if (paths.some(path => existsSync(path))) throw new Error('Elige una salida que 
 
 const url = pathToFileURL(resolve(scene))
 const viewport = { width: 1080, height: 1920 }
-const browser = await openBrowser(dirname(resolve(scene)), ['--allow-file-access-from-files'])
+const browser = await openBrowser(['--allow-file-access-from-files'])
 let video: ReturnType<typeof encoder> | undefined
 try {
-  const studio = await browser.newPage({ viewport })
-  studio.on('console', message => {
-    if (message.type() === 'error') console.error(message.text())
-  })
+  const studio = await browser.newPage(viewport)
   await studio.goto(new URL('studio.html?render', url).href)
-  await studio.waitForFunction(() => typeof window.project === 'function')
+  await studio.waitFor('project')
   const { cameraAt } = (await import(new URL('camera.ts', url).href)) as typeof import('../assets/camera.ts')
   const pages = await Promise.all(
     Array.from({ length: Math.min(3, times.length) }, async () => {
-      const page = await browser.newPage({ viewport })
+      const page = await browser.newPage(viewport)
       await page.goto(url.href)
-      for (const frame of page.frames())
-        await frame.evaluate(async () => {
+      await page.evaluate(async () => {
+        const load = async ({ document }: Window) => {
           // Las fuentes se piden al primer uso: sin esto, ese fotograma sale sin texto.
           await Promise.all([...document.fonts].map(font => font.load()))
           await Promise.all([...document.images].map(image => image.decode()))
-        })
+          await Promise.all([...document.querySelectorAll('iframe')].map(frame => load(frame.contentWindow!)))
+        }
+        await load(window)
+      })
       return page
     }),
   )
@@ -51,13 +51,13 @@ try {
       times.slice(i, i + pages.length).map(async (time, j) => {
         const page = pages[j]!
         await page.evaluate(time => window.draw(time), time)
-        return { time, png: await page.screenshot({ type: 'png' }) }
+        return { time, png: await page.screenshot('png') }
       }),
     )
     for (const [j, { time, png }] of batch.entries()) {
       if (process.env.SAVE_UI) await Bun.write(`${output}.${time}.png`, png)
-      await studio.evaluate(([source, pose]) => window.project(source, pose), [`data:image/png;base64,${png.toString('base64')}`, cameraAt(time)] as const)
-      const frame = await studio.screenshot({ type: 'jpeg', quality: 97 })
+      await studio.evaluate((source, pose) => window.project(source, pose), `data:image/png;base64,${png.toString('base64')}`, cameraAt(time))
+      const frame = await studio.screenshot('jpeg', 97)
       if (video) await video.write(frame)
       else await Bun.write(paths[i + j]!, frame)
     }

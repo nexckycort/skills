@@ -41,14 +41,14 @@ The first pass captures the 2D interface as a PNG at `t = frameIndex / 30`. The 
 
 The example recreates the Granea teaser. Run the commands from the Granea project root so the new production folder can resolve relative paths to photos and fonts. For another product, replace the assets and interface. The timeline in `ig.html` selects shots from `ig-editor.html` for the camera and adjustments and `stage.html` for the preset editor.
 
-Run `sh "$skill/scripts/setup.sh"` once on Linux or macOS. It installs whatever is missing among Bun, FFmpeg, and Chromium. Every script is TypeScript, and `run.sh` starts it with those tools. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
+Run `sh "$skill/scripts/setup.sh"` once on Linux or macOS. It installs whatever is missing among Bun, FFmpeg, and Chromium. Every script is TypeScript, and `run.sh` starts it with those tools. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer controls Chromium through `Bun.WebView`, which needs Bun 1.5 or later. Set `CHROME` to use another Chromium executable.
 
 ```sh
 skill=.agents/skills/ui-motion-video
 out=$(mktemp -d ./teaser-XXXXXX)
 cp "$skill"/assets/*.* "$out/"
 echo '{"private":true}' > "$out/package.json"
-(cd "$out" && sh "../$skill/scripts/run.sh" bun add three@0.187.0 playwright-core@1.66.1)
+(cd "$out" && sh "../$skill/scripts/run.sh" bun add three@0.187.0)
 SAVE_UI=1 sh "$skill/scripts/run.sh" render "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
 sh "$skill/scripts/run.sh" render "$out/ig.html" "$out/story.mp4" 20
 sh "$skill/scripts/run.sh" review "$out/story.mp4"

@@ -64,12 +64,17 @@ function studioLight(renderer: THREE.WebGLRenderer) {
   return new THREE.PMREMGenerator(renderer).fromScene(room, 0.015).texture
 }
 
+/** Con `?draft` en la dirección, o DRAFT=1 al renderizar: mismos planos y tiempos, con menos pasadas y el 3D a la mitad de tamaño. */
+const draft = new URLSearchParams(location.search).has('draft')
+const detail = draft ? 0.5 : 1
+
 export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }: StageOptions) {
+  const count = draft ? Math.min(8, samples) : samples
   const W = (canvas.width = wide ? 1920 : 1080)
   const H = (canvas.height = wide ? 1080 : 1920)
   const g = canvas.getContext('2d', { alpha: false })!
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
-  renderer.setSize(W, H, false)
+  renderer.setSize(W * detail, H * detail, false)
   renderer.toneMapping = THREE.NoToneMapping
   renderer.autoClear = false
   const VH = wide ? 2.75 : 3.3
@@ -166,8 +171,10 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
   }
 
   // Acumula varias pasadas en luz lineal: desenfoque de movimiento en el video y bordes suaves en la portada.
-  const one = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })
-  const sum = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType })
+  const one = new THREE.WebGLRenderTarget(W * detail, H * detail, { type: THREE.HalfFloatType, samples: 4 })
+  // Sumar en media precisión desvía los colores. Si la tarjeta no sabe mezclar en precisión completa, es lo que queda.
+  const exact = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend')
+  const sum = new THREE.WebGLRenderTarget(W * detail, H * detail, { type: exact ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
   const accumulator = new THREE.ShaderMaterial({
     uniforms: { image: { value: one.texture }, weight: { value: 1 } },
     vertexShader: quadVertex,
@@ -210,8 +217,8 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
   /** Dibuja el fotograma. `set` coloca la escena en cada instante mientras el obturador está abierto. */
   function render3D(set: (time: number) => void, time: number) {
     refresh()
-    accumulate(samples, 0, i => set(time + ((i + 0.5) / samples - 0.5) * shutter))
-    g.drawImage(renderer.domElement, 0, 0)
+    accumulate(count, 0, i => set(time + ((i + 0.5) / count - 0.5) * shutter))
+    g.drawImage(renderer.domElement, 0, 0, W, H)
   }
 
   /** En vertical el título va arriba: funde a negro lo que pase por detrás. */
@@ -273,7 +280,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
     const c = picture.getContext('2d', { willReadFrequently: true })!
     const [black, white] = [0, 0xffffff].map(background => {
       accumulate(25, background, i => camera.setViewOffset(W, H, ((i % 5) - 2) / 5, (Math.floor(i / 5) - 2) / 5, W, H))
-      c.drawImage(renderer.domElement, 0, 0)
+      c.drawImage(renderer.domElement, 0, 0, W, H)
       return c.getImageData(0, 0, W, H)
     }) as [ImageData, ImageData]
     camera.clearViewOffset()

@@ -40,16 +40,19 @@ sh .agents/skills/ui-motion-video/scripts/setup.sh web film   # laptop, browser 
 cd film
 ./motion serve                                # scrub the timeline in a browser
 ./motion render-device wide still- 0.5 2.4 5  # stills only
+DRAFT=1 ./motion render-device wide draft.mp4 # faster and softer, for checking pace
 ./motion render-device wide wide.mp4
 ./motion render-device reel reel.mp4
 ```
 
-`./motion NAME` runs any script of the skill from the production folder, and `./motion bun add PACKAGE` adds a dependency. Run the setup with permission from the user, since it downloads about 600 MB the first time. Downloads go to `~/.local/share/ui-motion-video` and Playwright's cache. If Chromium lacks system libraries, the setup prints the command that installs them. It needs an administrator, so let the user run it.
+`./motion NAME` runs any script of the skill from the production folder, and `./motion bun add PACKAGE` adds a dependency. Run the setup with permission from the user, since it downloads about 600 MB the first time. Downloads go to `~/.local/share/ui-motion-video` and the Playwright browser cache (`~/.cache/ms-playwright`, or `~/Library/Caches/ms-playwright` on macOS). Playwright only installs Chromium. `Bun.WebView` controls it, on macOS too, so a project renders the same on both systems. If Chromium lacks system libraries, the setup prints the command that installs them. It needs an administrator, so let the user run it.
 
 - **App example:** replace `media/before.jpg` and `media/after.jpg`, which start as sample gradients.
 - **Web example:** `dashboard.ts` draws an interface with invented data. Replace it with the product's screens, drawn from its code or captured at 2x, and never present sample figures as real.
 
 The renderer prints the graphics card it found. Without one it draws with the processor, which takes several seconds per frame. `GL` overrides Chromium's graphics flags, `CHROME` selects another browser, and `PAGES` sets how many pages render in parallel.
+
+Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the timing, the size, and the frame rate, but draws the 3D scene at half resolution with 8 motion blur passes instead of 28. Combine it with `FROM` and `TO`, in frames, to review one section. In the browser, open `index.html?draft`. Check small text and final sharpness in a full render, and never deliver a draft. Covers ignore `DRAFT`.
 
 - **Interface:** draw it on the `ui` canvas at three times the product's size in points. Take sizes, colors, icons, and strings from the product code. Use real screenshots where the result depends on native code.
 - **Poses:** each `device.pose` key is `[time, point on the device, place in the frame, scale, [pitch, yaw, roll]]`. Anchor macros to the control with `device.uv(x, y)`. Interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop.

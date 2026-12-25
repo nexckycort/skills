@@ -34,7 +34,7 @@ case $(uname -m) in
 esac
 # Una terminal con Rosetta dice x86_64 en un Mac con chip de Apple.
 if [ "$system" = darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then arch=arm64; fi
-if [ "$system" = linux ] && [ -f /etc/alpine-release ]; then fail 'Alpine no es compatible: Chromium de Playwright necesita glibc.'; fi
+if [ "$system" = linux ] && [ -f /etc/alpine-release ]; then fail 'Alpine no es compatible: Chromium necesita glibc.'; fi
 
 temporary=
 trap 'if [ -n "$temporary" ]; then rm -rf "$temporary"; fi' EXIT
@@ -64,7 +64,7 @@ bun_ready() {
   major=${version%%.*}
   rest=${version#*.}
   minor=${rest%%.*}
-  [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 3 ]; }
+  [ "$major" -gt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -ge 5 ]; }
 }
 
 install_bun() {
@@ -118,28 +118,35 @@ ffmpeg_ready || fail 'FFmpeg se instaló pero no arranca en este equipo.'
 say "Bun     $(bun --version)  $(command -v bun)"
 say "FFmpeg  $(ffmpeg -version | sed -n '1s/^ffmpeg version \([^ ]*\).*/\1/p')  $(command -v ffmpeg)"
 
-# Playwright descarga el Chromium que corresponde a su versión, solo si falta.
-browser=$tools/navegador
-mkdir -p "$browser"
-[ -f "$browser/package.json" ] || printf '{"private":true}\n' >"$browser/package.json"
-(cd "$browser" && bun add --silent playwright-core@1.66.1)
-if [ -z "${CHROME:-}" ]; then bun "$browser/node_modules/playwright-core/cli.js" install chromium --only-shell; fi
-check() { bun "$here/check.ts" "$browser"; }
+# Playwright solo sirve de instalador: su versión debe corresponder a la revisión de Chromium que busca browser.ts.
+installer=$tools/navegador
+get_installer() {
+  [ ! -f "$installer/node_modules/playwright-core/cli.js" ] || return 0
+  mkdir -p "$installer"
+  printf '{"private":true}\n' >"$installer/package.json"
+  (cd "$installer" && bun add --silent playwright-core@1.66.1)
+}
+if ! bun "$here/browser.ts" >/dev/null; then
+  get_installer
+  bun "$installer/node_modules/playwright-core/cli.js" install chromium --only-shell
+fi
+check() { bun "$here/check.ts"; }
 if ! check; then
   if [ "$system" != linux ] || ! has apt-get; then
     fail 'Chromium no arranca. Si el mensaje anterior nombra una biblioteca (.so), instálala con el gestor de paquetes de tu sistema y repite el setup.'
   fi
+  get_installer
   root=
   [ "$(id -u)" = 0 ] || root=sudo
   say 'A Chromium le faltan bibliotecas del sistema. Se instalan con:'
-  say "  $root $(command -v bun) $browser/node_modules/playwright-core/cli.js install-deps chromium-headless-shell"
+  say "  $root $(command -v bun) $installer/node_modules/playwright-core/cli.js install-deps chromium-headless-shell"
   answer=
   if [ -t 0 ]; then
     printf '¿Instalarlas ahora? Hace falta ser administrador. [s/N] '
     read -r answer || true
   fi
   case $answer in
-    s | S | si | sí | Sí | SI) $root "$(command -v bun)" "$browser/node_modules/playwright-core/cli.js" install-deps chromium-headless-shell ;;
+    s | S | si | sí | Sí | SI) $root "$(command -v bun)" "$installer/node_modules/playwright-core/cli.js" install-deps chromium-headless-shell ;;
     *) fail 'ejecuta ese comando y repite el setup.' ;;
   esac
   check || fail 'Chromium sigue sin arrancar.'
@@ -154,7 +161,7 @@ mkdir -p "$folder/media"
 cp "$here"/../assets/device/* "$folder/"
 cd "$folder"
 printf '{"private":true}\n' >package.json
-bun add --silent three@0.187.0 playwright-core@1.66.1 @fontsource/instrument-serif@5 @fontsource/inter@5
+bun add --silent three@0.187.0 @fontsource/instrument-serif@5 @fontsource/inter@5
 if [ "$kind" = web ]; then
   mv scene-web.ts scene.ts
 else
@@ -174,5 +181,6 @@ say "
 Video creado en $(pwd)
   ./motion serve                           verlo en el navegador
   ./motion render-device wide prueba- 1 3  guardar dos fotogramas
+  DRAFT=1 ./motion render-device wide borrador.mp4   borrador rápido
   ./motion render-device wide video.mp4    render completo (o reel, vertical)
 Edita scene.ts para cambiar los planos."
