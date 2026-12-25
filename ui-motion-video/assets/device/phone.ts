@@ -1,41 +1,11 @@
 // Teléfono genérico modelado con Three.js. La proporción del lienzo de la interfaz fija la del cuerpo.
 import * as THREE from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+import { canvasTexture, flat, glassMaterial, mesh, rounded, type Body, type Point } from './shapes.ts'
 
-export type Point = [x: number, y: number]
 /** Centro del objetivo principal, para entrar por él. */
 export const lens: Point = [0.27, 0.8]
 const screenDepth = 0.0525
-
-function rounded(w: number, h: number, r: number) {
-  const shape = new THREE.Shape()
-  const x = -w / 2
-  const y = -h / 2
-  shape.moveTo(x + r, y)
-  shape.lineTo(x + w - r, y)
-  shape.absarc(x + w - r, y + r, r, -Math.PI / 2, 0)
-  shape.lineTo(x + w, y + h - r)
-  shape.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2)
-  shape.lineTo(x + r, y + h)
-  shape.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI)
-  shape.lineTo(x, y + r)
-  shape.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5)
-  return shape
-}
-
-function flat(w: number, h: number, r: number) {
-  const geometry = new THREE.ShapeGeometry(rounded(w, h, r), 24)
-  const { position, uv } = geometry.attributes
-  if (position && uv) for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5)
-  return geometry
-}
-
-function canvasTexture(canvas: HTMLCanvasElement) {
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 16
-  return texture
-}
 
 function lensTexture() {
   const canvas = document.createElement('canvas')
@@ -73,18 +43,16 @@ function lensTexture() {
   return canvasTexture(canvas)
 }
 
-export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture) {
+export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture): Body {
   const width = 0.94
   const height = (width * ui.height) / ui.width
   const bodyWidth = 0.982
   const bodyHeight = height + 0.042
   const group = new THREE.Group()
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, back = false) => {
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.position.set(x, y, z)
-    if (back) mesh.rotation.y = Math.PI
-    group.add(mesh)
-    return mesh
+    const part = mesh(group, geometry, material, x, y, z)
+    if (back) part.rotation.y = Math.PI
+    return part
   }
   const metal = new THREE.MeshStandardMaterial({ color: '#cbbfae', metalness: 1, roughness: 0.24 })
   const dark = new THREE.MeshStandardMaterial({ color: '#0a0908', metalness: 0.2, roughness: 0.25 })
@@ -96,10 +64,8 @@ export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture) {
   const front = flat(bodyWidth - 0.008, bodyHeight - 0.008, 0.135)
   add(front, new THREE.MeshBasicMaterial({ color: '#020202' }), 0, 0, 0.0515)
   const texture = canvasTexture(ui)
-  texture.minFilter = THREE.LinearMipmapLinearFilter
   add(flat(width, height, 0.115), new THREE.MeshBasicMaterial({ map: texture }), 0, 0, screenDepth)
-  // Three.js ignora envMapIntensity si el entorno viene de la escena: el cristal lleva su propio envMap.
-  const glass = new THREE.MeshStandardMaterial({ color: '#000', metalness: 0, roughness: 0.06, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMap: environment, envMapIntensity: 0.13 })
+  const glass = glassMaterial(environment)
   add(front, glass, 0, 0, 0.0535)
 
   add(flat(bodyWidth - 0.012, bodyHeight - 0.012, 0.133), new THREE.MeshStandardMaterial({ color: '#3a332c', metalness: 0.55, roughness: 0.42 }), 0, 0, -0.0517, true)
@@ -116,7 +82,5 @@ export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture) {
   }
   add(new THREE.CircleGeometry(0.03, 40), new THREE.MeshStandardMaterial({ color: '#fff0d5', roughness: 0.5 }), 0, 0.84, -0.053, true)
 
-  /** Punto de la interfaz, en píxeles del lienzo, dentro del teléfono. */
-  const uv = (x: number, y: number): Point => [(x / ui.width - 0.5) * width, (0.5 - y / ui.height) * height]
-  return { group, metal, texture, uv, screenDepth }
+  return { group, metals: [metal], texture, screenDepth, uv: (x, y) => [(x / ui.width - 0.5) * width, (0.5 - y / ui.height) * height] }
 }

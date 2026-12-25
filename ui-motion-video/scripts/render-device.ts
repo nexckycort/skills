@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { openBrowser } from './browser.ts'
 import { encoder } from './media.ts'
 import { serve } from './serve.ts'
+import type {} from '../assets/device/timeline.ts'
 
 const [format, output, ...times] = process.argv.slice(2)
 if ((format !== 'wide' && format !== 'reel') || !output) throw new Error('render-device.ts wide|reel salida.mp4 [tiempos…]')

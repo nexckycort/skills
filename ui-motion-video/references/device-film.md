@@ -1,6 +1,6 @@
 # 3D device film
 
-One absolute timeline drives everything. `scene.ts` lists shots as `[function, beats]`, and each function receives the beat since its start. `window.draw(t)` rebuilds the frame from `t` alone, so frames can render in any order and any still can be reviewed without playing the video.
+One absolute timeline drives everything. `timeline()` in `scene.ts` lists shots as `[function, beats]`, and each function receives the beat since its start. `window.draw(t)` rebuilds the frame from `t` alone, so frames can render in any order and any still can be reviewed without playing the video.
 
 ## Structure that works
 
@@ -15,6 +15,21 @@ These come from the Granea launch film (57 s, 95 beats at 100 BPM):
 
 Use two to five words per shot. Pair a roman line with a larger italic accent line. Keep type and phone on opposite sides in 16:9. In 9:16 put type above the phone and call `shade()` so whatever passes behind fades to black.
 
+## Devices
+
+| Factory | Use it for | Extras |
+| --- | --- | --- |
+| `createPhone` | Mobile apps and responsive sites | `lens`, to fly into the rear camera |
+| `createLaptop` | Web apps and SaaS in context | `open(angle)`: 0 is closed, 110 is in use |
+| `createBrowser({ address, title, dark })` | Landing pages and shots about the interface alone | `drawBar` draws the same toolbar on any canvas |
+
+`add(factory, canvas)` puts a device on the stage, and the canvas sets the proportions of its screen. A stage can hold several devices, and two of them can share a canvas. Choose which ones appear in a shot with `only()`. All models are generic: do not add the logo or distinctive parts of a real brand.
+
+- **Laptop lid:** the screen is the device's origin and the base turns around the hinge. To open the lid while the base stays still, add `112 - angle` to the pitch of the pose, as `opening` does in `scene-web.ts`.
+- **Layers:** `device.panel(area, under)` lifts a card off the page with `lift(height)`. Pass the page color as `under` to fill the hole. Lift three to five cards, one after another, and lower them before the shot ends.
+- **Several devices:** drive every screen with the same value so they change together. Bring the smaller device forward with `group.position.z`.
+- **Desktop pages in 9:16:** the full page is too small to read. Show the whole device briefly, then stay in macros of one card or control.
+
 ## Build
 
 From the project root:
@@ -27,7 +42,14 @@ echo '{"private":true}' > "$out/package.json"
 (cd "$out" && bun add three@0.187.0 playwright-core@1.66.1)
 ```
 
-Add `title.ttf`, `title-italic.ttf`, `label.ttf`, `before.jpg`, and `after.jpg` to `media`, or edit the lists at the end of `scene.ts`. Set `CHROME` to a Chromium executable. Then, from the production folder:
+For a mobile app, start from `scene.ts`: add `title.ttf`, `title-italic.ttf`, `label.ttf`, `before.jpg`, and `after.jpg` to `media`, or edit the lists at the end of the file. For a website, start from the web example, which needs no media:
+
+```sh
+mv "$out/scene-web.ts" "$out/scene.ts"
+(cd "$out" && bun add @fontsource/instrument-serif @fontsource/inter)
+```
+
+`dashboard.ts` draws its sample interface with invented data. Replace it with the product's screens, drawn from its code or captured at 2x, and never present sample figures as real. Set `CHROME` to a Chromium executable. Then, from the production folder:
 
 ```sh
 bun ../.agents/skills/ui-motion-video/scripts/render-device.ts wide still- 0.5 2.4 5   # stills only
@@ -40,8 +62,8 @@ To scrub the timeline in a browser, run `scripts/serve.ts` from the production f
 The renderer uses the GPU through ANGLE and prints which one it found. Set `GL="--use-angle=swiftshader"` where there is none. `PAGES` sets how many pages render in parallel.
 
 - **Interface:** draw it on the `ui` canvas at three times the product's size in points. Take sizes, colors, icons, and strings from the product code. Use real screenshots where the result depends on native code.
-- **Poses:** each `setPhone` key is `[time, point on the phone, place in the frame, scale, [pitch, yaw, roll]]`. Anchor macros to the control with `uv(x, y)`. Interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop.
-- **Files:** `engine.ts` holds the stage, poses, blur, and cover layers. `phone.ts` is the model and `motion.ts` has the easings and animated type. Most productions only change `scene.ts`.
+- **Poses:** each `device.pose` key is `[time, point on the device, place in the frame, scale, [pitch, yaw, roll]]`. Anchor macros to the control with `device.uv(x, y)`. Interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop.
+- **Files:** `engine.ts` holds the stage, poses, panels, blur, and cover layers. `phone.ts`, `laptop.ts`, and `browser.ts` are the models, built with `shapes.ts`. `motion.ts` has the easings and animated type. Most productions only change `scene.ts`.
 - **Motion blur:** each frame averages 28 renders. If fast spins show separate copies of an edge, shorten `shutter` before raising `samples`.
 - **Glass:** Three.js ignores `envMapIntensity` when the environment comes from the scene. Assign `envMap` to the material, or its reflections will wash out the screen.
 

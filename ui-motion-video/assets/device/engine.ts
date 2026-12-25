@@ -1,12 +1,32 @@
-// Motor de demos con un teléfono 3D: escena, poses, desenfoque de movimiento y portada. Todo depende solo del tiempo.
+// Motor de demos con aparatos 3D: escena, poses, desenfoque de movimiento y portada. Todo depende solo del tiempo.
 import * as THREE from 'three'
 import { clamp, words as drawWords, type Line } from './motion.ts'
-import { createPhone, type Point } from './phone.ts'
+import { canvasTexture, flat, type Body, type Point } from './shapes.ts'
 
 export type Turn = [pitch: number, yaw: number, roll: number]
-/** Un punto del teléfono, su lugar en el encuadre, la escala y los giros en grados. */
+/** Un punto del aparato, su lugar en el encuadre, la escala y los giros en grados. */
 export type Pose = [point: Point, place: Point, scale: number, turn: Turn]
 export type Key = [time: number, ...pose: Pose]
+
+export interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+  radius: number
+}
+
+export interface Panel {
+  /** Separa el panel de la pantalla, en unidades de la escena. 0 lo deja pegado e invisible. */
+  lift(height: number): void
+}
+
+export type Device<B extends Body = Body> = B & {
+  /** Coloca el aparato según sus claves. La curva de Hermite evita que la cámara se frene en cada una. */
+  pose(keys: Key[], time: number): void
+  /** Trozo de la interfaz, en píxeles del lienzo, que puede despegarse de la pantalla. `under` es el color del hueco que deja. */
+  panel(area: Area, under: string): Panel
+}
 
 export interface Layer {
   /** Objetos de la escena que forman la capa. */
@@ -17,8 +37,6 @@ export interface Layer {
 interface StageOptions {
   /** Recibe el fotograma terminado. */
   canvas: HTMLCanvasElement
-  /** Pantalla del teléfono. Su proporción fija la del modelo. */
-  ui: HTMLCanvasElement
   wide: boolean
   /** Tiempo de obturador en segundos: más largo, más estela. */
   shutter?: number
@@ -46,7 +64,7 @@ function studioLight(renderer: THREE.WebGLRenderer) {
   return new THREE.PMREMGenerator(renderer).fromScene(room, 0.015).texture
 }
 
-export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 28 }: StageOptions) {
+export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }: StageOptions) {
   const W = (canvas.width = wide ? 1920 : 1080)
   const H = (canvas.height = wide ? 1080 : 1920)
   const g = canvas.getContext('2d', { alpha: false })!
@@ -61,11 +79,67 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
   const camera = new THREE.PerspectiveCamera(fov, W / H, 0.05, 60)
   camera.position.z = VH / 2 / Math.tan((fov * Math.PI) / 360)
   const environment = (scene.environment = studioLight(renderer))
-  const { group: phone, metal, texture, uv, screenDepth } = createPhone(ui, environment)
-  scene.add(phone)
+  const devices: Device[] = []
+  const refresh = () => {
+    for (const { group, texture } of devices) if (group.visible) texture.needsUpdate = true
+  }
 
-  /** Coloca el teléfono según sus claves. La curva de Hermite evita que la cámara se frene en cada una. */
-  function setPhone(keys: Key[], time: number) {
+  /** Añade un aparato. `ui` es su pantalla y fija la proporción del modelo. */
+  function add<B extends Body>(create: (ui: HTMLCanvasElement, environment: THREE.Texture) => B, ui: HTMLCanvasElement): Device<B> {
+    const body = create(ui, environment)
+    const device = Object.assign(body, {
+      pose: (keys: Key[], time: number) => pose(body.group, keys, time),
+      panel: (area: Area, under: string) => panel(body, ui, area, under),
+    })
+    scene.add(body.group)
+    devices.push(device)
+    return device
+  }
+
+  /** Muestra solo estos aparatos. */
+  const only = (...shown: Device[]) => {
+    for (const { group } of devices) group.visible = shown.some(device => device.group === group)
+  }
+
+  function panel(body: Body, ui: HTMLCanvasElement, { x, y, width, height, radius }: Area, under: string): Panel {
+    const [left, top] = body.uv(x, y)
+    const [right, bottom] = body.uv(x + width, y + height)
+    const w = right - left
+    const h = top - bottom
+    const r = (radius * w) / width
+    const geometry = flat(w, h, r)
+    const { uv } = geometry.attributes
+    if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * width) / ui.width, 1 - (y + (1 - uv.getY(i)) * height) / ui.height)
+    const card = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: body.texture }))
+    const soft = document.createElement('canvas')
+    const margin = 0.25 * Math.max(w, h)
+    soft.width = 512
+    soft.height = Math.round((512 * (h + margin * 2)) / (w + margin * 2))
+    const c = soft.getContext('2d')!
+    const scale = 512 / (w + margin * 2)
+    c.filter = `blur(${margin * 0.32 * scale}px)`
+    c.beginPath()
+    c.roundRect(margin * scale, margin * scale, w * scale, h * scale, r * scale)
+    c.fill()
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(w + margin * 2, h + margin * 2), new THREE.MeshBasicMaterial({ map: canvasTexture(soft), transparent: true, depthWrite: false }))
+    const center = [(left + right) / 2, (top + bottom) / 2] as const
+    // El hueco es un poco mayor para tapar el borde suavizado del panel original.
+    const hole = new THREE.Mesh(flat(w * 1.004, h * 1.004, r), new THREE.MeshBasicMaterial({ color: under }))
+    hole.position.set(...center, body.screenDepth + 0.0015)
+    const group = new THREE.Group().add(hole, shadow, card)
+    group.visible = false
+    body.group.add(group)
+    return {
+      lift(amount) {
+        group.visible = amount > 0.001
+        card.position.set(...center, body.screenDepth + 0.0025 + amount)
+        shadow.position.set(center[0] + amount * 0.12, center[1] - amount * 0.25, body.screenDepth + 0.002)
+        shadow.material.opacity = Math.min(0.5, amount * 4)
+      },
+    }
+  }
+
+  function pose(group: THREE.Group, keys: Key[], time: number) {
     const rows = keys.map(([t, point, place, scale, turn]) => [t, [...point, ...place, Math.log(scale), ...turn]] as const)
     let i = 0
     while (i < rows.length - 2 && time > rows[i + 1]![0]) i++
@@ -85,16 +159,16 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
     }) as [number, number, number, number, number, number, number, number]
     const degrees = Math.PI / 180
     const scale = Math.exp(logScale)
-    phone.rotation.set((pitch + 1.2 * Math.sin(time * 0.9)) * degrees, (yaw + 1.8 * Math.sin(time * 0.65 + 1)) * degrees, (roll + 0.6 * Math.sin(time * 0.5)) * degrees)
-    phone.scale.setScalar(scale)
-    const anchor = new THREE.Vector3(px, py, 0).applyEuler(phone.rotation).multiplyScalar(scale)
-    phone.position.set(x - anchor.x, y - anchor.y, -anchor.z)
+    group.rotation.set((pitch + 1.2 * Math.sin(time * 0.9)) * degrees, (yaw + 1.8 * Math.sin(time * 0.65 + 1)) * degrees, (roll + 0.6 * Math.sin(time * 0.5)) * degrees)
+    group.scale.setScalar(scale)
+    const anchor = new THREE.Vector3(px, py, 0).applyEuler(group.rotation).multiplyScalar(scale)
+    group.position.set(x - anchor.x, y - anchor.y, -anchor.z)
   }
 
   // Acumula varias pasadas en luz lineal: desenfoque de movimiento en el video y bordes suaves en la portada.
   const one = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 })
   const sum = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType })
-  const add = new THREE.ShaderMaterial({
+  const accumulator = new THREE.ShaderMaterial({
     uniforms: { image: { value: one.texture }, weight: { value: 1 } },
     vertexShader: quadVertex,
     fragmentShader: 'uniform sampler2D image;uniform float weight;varying vec2 u;void main(){gl_FragColor=vec4(min(texture2D(image,u).rgb,vec3(4.))*weight,1.);}',
@@ -110,7 +184,7 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
     fragmentShader: 'uniform sampler2D image;varying vec2 u;void main(){vec3 c=clamp(texture2D(image,u).rgb,0.,1.);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c,1.);}',
     depthTest: false,
   })
-  const quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(2, 2), add)
+  const quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(2, 2), accumulator)
   const quadScene = new THREE.Scene().add(quad)
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   function accumulate(count: number, background: number, prepare: (index: number) => void) {
@@ -118,13 +192,13 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
     renderer.setRenderTarget(sum)
     renderer.clear()
     renderer.setClearColor(background, 1)
-    add.uniforms.weight!.value = 1 / count
+    accumulator.uniforms.weight!.value = 1 / count
     for (let i = 0; i < count; i++) {
       prepare(i)
       renderer.setRenderTarget(one)
       renderer.clear()
       renderer.render(scene, camera)
-      quad.material = add
+      quad.material = accumulator
       renderer.setRenderTarget(sum)
       renderer.render(quadScene, quadCamera)
     }
@@ -135,7 +209,7 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
 
   /** Dibuja el fotograma. `set` coloca la escena en cada instante mientras el obturador está abierto. */
   function render3D(set: (time: number) => void, time: number) {
-    texture.needsUpdate = true
+    refresh()
     accumulate(samples, 0, i => set(time + ((i + 0.5) / samples - 0.5) * shutter))
     g.drawImage(renderer.domElement, 0, 0)
   }
@@ -154,10 +228,10 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
   const words = (lines: Line[], time: number, end = Infinity, place: { x: number; y: number; align?: 'center' | 'left' } = { x: W / 2, y: H / 2 }) => drawWords(g, lines, time, end, place)
 
   /**
-   * Recorte de una persona en el plano de la pantalla, que puede salirse del teléfono.
+   * Recorte de una persona en el plano de la pantalla, que puede salirse del aparato.
    * Las medidas son píxeles del lienzo de la interfaz. `clip` es la altura donde termina la persona.
    */
-  function cutout(image: HTMLImageElement, { x, y, width, clip }: { x: number; y: number; width: number; clip: number }) {
+  function cutout({ group: body, uv, screenDepth }: Body, image: HTMLImageElement, { x, y, width, clip }: { x: number; y: number; width: number; clip: number }) {
     const height = (width * image.height) / image.width
     const kept = Math.min(1, (clip - y) / height)
     const [left, top] = uv(x, y)
@@ -180,8 +254,8 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(right - left, top - bottom), material)
     plane.position.set((left + right) / 2, (top + bottom) / 2, screenDepth)
     const group = new THREE.Group().add(plane)
-    phone.updateMatrix()
-    group.applyMatrix4(phone.matrix)
+    body.updateMatrix()
+    group.applyMatrix4(body.matrix)
     scene.add(group)
     return group
   }
@@ -190,9 +264,9 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
   function capture(objects: THREE.Object3D[]) {
     const visible = scene.children.map(child => child.visible)
     for (const child of scene.children) child.visible = objects.includes(child)
-    const roughness = metal.roughness
-    metal.roughness = 0.5 // En una imagen fija el reflejo nítido se ve punteado.
-    texture.needsUpdate = true
+    const metals = devices.flatMap(device => device.metals).map(metal => ({ metal, roughness: metal.roughness }))
+    for (const { metal } of metals) metal.roughness = Math.max(0.5, metal.roughness) // En una imagen fija el reflejo nítido se ve punteado.
+    refresh()
     const picture = document.createElement('canvas')
     picture.width = W
     picture.height = H
@@ -203,7 +277,7 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
       return c.getImageData(0, 0, W, H)
     }) as [ImageData, ImageData]
     camera.clearViewOffset()
-    metal.roughness = roughness
+    for (const { metal, roughness } of metals) metal.roughness = roughness
     scene.children.forEach((child, i) => (child.visible = visible[i]!))
     for (let i = 0; i < black.data.length; i += 4) {
       let difference = 0
@@ -238,5 +312,5 @@ export function createStage({ canvas, ui, wide, shutter = 0.42 / 30, samples = 2
     }
   }
 
-  return { g, W, H, X: W / 2, Y: H / 2, VW, VH, scene, camera, phone, uv, setPhone, render3D, words, shade, cutout, stack }
+  return { g, W, H, X: W / 2, Y: H / 2, VW, VH, scene, camera, add, only, render3D, words, shade, cutout, stack }
 }

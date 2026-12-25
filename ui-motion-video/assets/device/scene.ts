@@ -1,18 +1,8 @@
-// Ejemplo mínimo: tres planos y una portada. Sustituye drawUI y los planos por los del producto.
+// Ejemplo mínimo para una app móvil: tres planos y una portada. Sustituye drawUI y los planos por los del producto.
 import { createStage, type Key, type Pose } from './engine.ts'
 import { cover, fonts, io, picture, pictures } from './motion.ts'
-import { lens } from './phone.ts'
-
-declare global {
-  interface Window {
-    /** Duración en segundos. */
-    duration: number
-    draw(time: number): void | Promise<void>
-    ready: Promise<void>
-    /** Devuelve la portada como PNG en una URL de datos. */
-    cover(): Promise<string>
-  }
-}
+import { createPhone, lens } from './phone.ts'
+import { timeline } from './timeline.ts'
 
 const beat = 0.6
 const amber = '#FFB45C'
@@ -22,7 +12,8 @@ const ui = document.createElement('canvas')
 ui.width = 390 * scale
 ui.height = 866 * scale
 const c = ui.getContext('2d')!
-const { g, W, H, X, Y, phone, uv, setPhone, render3D, words, shade, cutout, stack } = createStage({ canvas: document.querySelector('canvas')!, ui, wide })
+const { g, W, H, X, Y, add, render3D, words, shade, cutout, stack } = createStage({ canvas: document.querySelector('canvas')!, wide })
+const phone = add(createPhone, ui)
 let images: Record<'before' | 'after', HTMLImageElement>
 
 /** Pantalla del producto, en puntos. `value` va de 0 a 1. */
@@ -61,8 +52,8 @@ function drawUI(value: number, photo?: { x: number; y: number; width: number }) 
 
 const side: [number, number] = wide ? [1.16, 0] : [0, -0.46]
 const size = wide ? 1.13 : 1.18
-const center = uv(585, 1300)
-const film = (keys: Key[], b: number) => render3D(time => setPhone(keys, time / beat), b * beat)
+const center = phone.uv(585, 1300)
+const film = (keys: Key[], b: number) => render3D(time => phone.pose(keys, time / beat), b * beat)
 
 function control(b: number) {
   drawUI(io((b - 1.6) / 2.4))
@@ -70,7 +61,7 @@ function control(b: number) {
     [
       [0, center, side, size * 0.95, [5, 30, -3]],
       [1.4, center, side, size, [0, -12, 0]],
-      [3.4, uv(585, 1750), wide ? [1, -0.05] : [0, -0.4], wide ? 2.2 : 1.7, [-24, -20, 9]],
+      [3.4, phone.uv(585, 1750), wide ? [1, -0.05] : [0, -0.4], wide ? 2.2 : 1.7, [-24, -20, 9]],
       [6, center, side, size, [0, 8, 0]],
     ],
     b,
@@ -106,25 +97,11 @@ function result(b: number) {
   words([{ text: 'Tu mirada.', size: 200, font: 'TitleItalic' }], b * beat - 0.2, Infinity, { x: X, y: H * 0.8 })
 }
 
-const plan: [shot: (b: number) => void, beats: number][] = [
+timeline(g, beat, [
   [control, 6],
   [enterLens, 3],
   [result, 4],
-]
-let total = 0
-const table = plan.map(([shot, beats]) => {
-  const start = total
-  total += beats
-  return { shot, start }
-})
-window.duration = total * beat
-window.draw = time => {
-  const b = time / beat + 1e-6
-  const { shot, start } = table.findLast(row => row.start <= b) ?? table[0]!
-  g.fillStyle = '#000'
-  g.fillRect(0, 0, W, H)
-  shot(b - start)
-}
+])
 
 /** Portada vertical: la persona de media/person.png sale del teléfono. Ajusta la foto, en puntos, hasta que cabeza y brazos queden enteros. */
 window.cover = async () => {
@@ -144,10 +121,10 @@ window.cover = async () => {
   )
   drawUI(1, photo)
   const pose: Pose = [center, [0.02, -0.8], 1.14, [-3, -13, 4]]
-  setPhone([[0, ...pose]], 0)
-  const person = cutout(await picture('media/person.png'), { x: photo.x * scale, y: photo.y * scale, width: photo.width * scale, clip: 508 * scale })
+  phone.pose([[0, ...pose]], 0)
+  const person = cutout(phone, await picture('media/person.png'), { x: photo.x * scale, y: photo.y * scale, width: photo.width * scale, clip: 508 * scale })
   stack([
-    { show: [phone], shadow: { x: 30, y: 50, blur: 45, strength: 0.42 } },
+    { show: [phone.group], shadow: { x: 30, y: 50, blur: 45, strength: 0.42 } },
     { show: [person], shadow: { x: 10, y: 26, blur: 22, strength: 0.5 } },
   ])
   return document.querySelector('canvas')!.toDataURL('image/png')
