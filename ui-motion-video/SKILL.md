@@ -8,8 +8,8 @@ description: Create or review animated app demos, product teasers, stories, and 
 ## Choose the approach
 
 - **3D device film** (`assets/device`, default for launches and product demos). A modeled phone flies through the frame, spins, and lets the camera enter its lens, with real motion blur, full-bleed photos, and large type. Read [references/device-film.md](references/device-film.md) before planning the shots.
-- **Projected interface** (`assets/ig.html` and `scripts/render.mjs`). One HTML interface fills the frame in perspective. It suits short unbranded teasers and close-ups of a single control. The sections below describe it.
-- **Cover image** (`scripts/cover.py`). A still in which the subject steps out of the 3D phone. Follow the Cover section of [references/device-film.md](references/device-film.md).
+- **Projected interface** (`assets/ig.html` and `scripts/render.ts`). One HTML interface fills the frame in perspective. It suits short unbranded teasers and close-ups of a single control. The sections below describe it.
+- **Cover image** (`scripts/cutout.ts`). A still in which the subject steps out of the 3D phone. Follow the Cover section of [references/device-film.md](references/device-film.md).
 
 When the user shares a reference video, first extract two frames per second into contact sheets and list its cuts. Write down the shot list, tempo, and what makes each shot work, then plan at least one moment that the reference does not have. Never copy its photos, copy, or brand.
 
@@ -34,27 +34,26 @@ The first pass captures the 2D interface as a PNG at `t = frameIndex / 30`. The 
 
 1. Plan each shot's timing, gesture, focal point, visible result, and transition. Animate the cursor in interface coordinates before projection. For tactile audio, use the same virtual clock to trigger a tick each time the cursor crosses a dial mark.
 2. Use `SAVE_UI=1` during previews to save the PNG before projection. To compare it with a native screenshot, match framing, pixel density, photo, and control state. Disable camera transforms in the scene. Run `magick compare -metric RMSE native.png replica.png diff.png`. Exit code 1 indicates differences. Inspect the difference image by region, adjust the replica, and repeat. Only claim pixel accuracy when a comparable reference supports it.
-3. From the production folder, run `python3 -m http.server 8765 --bind 127.0.0.1` and open `http://127.0.0.1:8765/studio.html`. Load a preview PNG and adjust pitch, yaw, roll, zoom, focus, and aperture on the still frame. The studio does not save changes automatically. Copy the values into `camera.mjs` in chronological order and check the interpolated frames. Stop the server when finished.
-4. Match the plane's aspect ratio to the viewport. When changing formats, update `render.mjs`, `studio.html`, shader resolution, and scene dimensions together. Check rotated shots for exposed edges. Set aperture to zero for front-facing shots with small text.
+3. From the production folder, run `bun <skill>/scripts/serve.ts` and open `http://127.0.0.1:8765/studio.html`. Load a preview PNG and adjust pitch, yaw, roll, zoom, focus, and aperture on the still frame. The studio does not save changes automatically. Copy the values into `camera.ts` in chronological order and check the interpolated frames. Stop the server when finished.
+4. Match the plane's aspect ratio to the viewport. When changing formats, update `render.ts`, `studio.html`, shader resolution, and scene dimensions together. Check rotated shots for exposed edges. Set aperture to zero for front-facing shots with small text.
 
 ## Render and review
 
 The example recreates the Granea teaser. Run the commands from the Granea project root so the new production folder can resolve relative paths to photos and fonts. For another product, replace the assets and interface. The timeline in `ig.html` selects shots from `ig-editor.html` for the camera and adjustments and `stage.html` for the preset editor.
 
-Install Node.js, pnpm, FFmpeg, ffprobe, and Python 3. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
+Install Bun 1.3 or later, FFmpeg, and ffprobe. Every script is TypeScript that Bun runs directly. Granea's Inter fonts come from the dependencies in `apps/mobile`. The renderer resolves `playwright-core` from the scene folder or the working directory. Set `CHROME` to the Chromium executable path if it is outside Playwright's default location.
 
 ```sh
 skill=.agents/skills/ui-motion-video
 out=$(mktemp -d ./teaser-XXXXXX)
-cp "$skill"/assets/* "$out/"
+cp "$skill"/assets/*.* "$out/"
 echo '{"private":true}' > "$out/package.json"
-pnpm --dir "$out" add three@0.187.0 playwright-core@1.66.1
-pnpm --dir "$out" exec playwright-core install chromium --only-shell
-SAVE_UI=1 node "$skill/scripts/render.mjs" "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
-node "$skill/scripts/render.mjs" "$out/ig.html" "$out/story.mp4" 20
-python3 "$skill/scripts/review.py" "$out/story.mp4"
+(cd "$out" && bun add three@0.187.0 playwright-core@1.66.1 && bunx playwright-core install chromium --only-shell)
+SAVE_UI=1 bun "$skill/scripts/render.ts" "$out/ig.html" "$out/preview.mp4" 20 0.5 3 7 12 15 17 19.9
+bun "$skill/scripts/render.ts" "$out/ig.html" "$out/story.mp4" 20
+bun "$skill/scripts/review.ts" "$out/story.mp4"
 ```
 
 Extra timestamps produce preview images only. Inspect cuts, readability at phone size, and platform safe areas. The full render produces a silent MP4. If the brief calls for audio, mix it afterward and check duration and peak levels. Preserve previous versions.
 
-Open the contact sheet generated by `review.py`. Check the metadata, continuity, and flagged frames. The average-brightness check can miss localized flashes, so also watch transitions in motion. Fix jumps, missing assets, or clipped labels and render again. Deliver the video, identify simulations, and retain editable sources. Publishing requires authorization.
+Open the contact sheet generated by `review.ts`. Check the metadata, continuity, and flagged frames. The average-brightness check can miss localized flashes, so also watch transitions in motion. Fix jumps, missing assets, or clipped labels and render again. Deliver the video, identify simulations, and retain editable sources. Publishing requires authorization.
