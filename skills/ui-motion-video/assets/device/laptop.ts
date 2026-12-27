@@ -1,7 +1,7 @@
 // Portátil genérico. El plano de la pantalla es el del grupo, y la base gira sobre la bisagra.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { canvasTexture, flat, glassMaterial, mesh, slab, type Body } from './shapes.ts'
+import { canvasTexture, flat, glassMaterial, mesh, slab, worn, type Body } from './shapes.ts'
 
 export interface Laptop extends Body {
   /** Ángulo entre pantalla y teclado en grados: 0 cerrado, 110 en uso. */
@@ -60,7 +60,7 @@ export function createLaptop(ui: HTMLCanvasElement, environment: THREE.Texture):
   const front = lidDepth / 2
   const screenDepth = front + 0.002
   const group = new THREE.Group()
-  const aluminium = new THREE.MeshStandardMaterial({ color: '#a9a49c', metalness: 0.92, roughness: 0.36 })
+  const aluminium = worn(new THREE.MeshStandardMaterial({ color: '#a9a49c', metalness: 0.92 }), 0.37, 0.41)
   const black = new THREE.MeshBasicMaterial({ color: '#030303' })
 
   mesh(group, slab(lidWidth, lidHeight, 0.07, lidDepth, 0.008), aluminium)

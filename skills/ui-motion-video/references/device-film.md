@@ -70,6 +70,18 @@ Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the t
 - **Bounce:** use `spring(time, peak, bounce)` for light things that react: a card that lifts, a button, a badge. Never use it on the camera or on the whole device. Keep `bounce` at 0.12 or less.
 - **Type:** `words` accepts `entrance`: `rise` comes up out of focus, `mask` slides from behind an edge, `punch` lands on a beat, and `track` closes the letter spacing. Choose one for the whole video according to the brand, and save a second one for the key moment or the closing.
 
+## Light and shine
+
+A film where everything shines looks artificial. Decide what deserves the light in each shot.
+
+- **One shiny thing per shot:** a metal edge, a reflection crossing the glass, or a lit logo. If two compete, dim one. The screen already is the brightest surface, so keep the rest darker than it.
+- **Effects with a reason:** use mirror floors, lens flares, and glows only when they tell something, such as a headlight turning on. Show each one once and briefly, not as the background of the whole video.
+- **Reflections on the screen:** they may cross while the device turns, but the interface must be clean when the viewer has to read it. The second argument of `glassMaterial` sets their strength.
+- **Materials:** metal and glass use `worn(material, from, to)`, which varies the polish in broad patches. Keep the difference under 0.07 on metal, or it looks dirty. Apply it to any object you model, with roughness of 0.25 or more unless it really is a mirror. Do not add film grain unless the brief asks for it.
+- **Wall and shadow:** devices stand in front of a dimly lit wall and cast a real shadow on it. Set the color with `wall` in `createStage`, using a dark tone of the brand, and the strength with `shadow`. On `wall: '#000'` the shadow cannot be seen and the device floats. `shade()` fades to black, so do not combine it with a light wall.
+
+Before the full render, look at the stills at a small size. If your eye goes to a reflection before the interface or the text, lower it.
+
 ## Start from a screen recording
 
 A recording of the real app gives exact type, spacing, and animations. Ask for one when the source code is not available.

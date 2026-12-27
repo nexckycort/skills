@@ -1,6 +1,6 @@
 // Ventana de navegador flotante, sin marca. La barra también se puede dibujar dentro de otra pantalla con drawBar.
 import * as THREE from 'three'
-import { canvasTexture, flat, glassMaterial, mesh, slab, type Body } from './shapes.ts'
+import { canvasTexture, flat, glassMaterial, mesh, slab, worn, type Body } from './shapes.ts'
 
 export interface BarOptions {
   address: string
@@ -58,7 +58,7 @@ export function createBrowser(options: BarOptions) {
     const screenDepth = depth / 2 + 0.002
     const radius = 0.05
     const group = new THREE.Group()
-    const frame = new THREE.MeshStandardMaterial({ color: options.dark === false ? '#d9d5cf' : '#77736d', metalness: 0.8, roughness: 0.32 })
+    const frame = worn(new THREE.MeshStandardMaterial({ color: options.dark === false ? '#d9d5cf' : '#77736d', metalness: 0.8 }), 0.32, 0.37)
     mesh(group, slab(width + 0.012, total + 0.012, radius + 0.006, depth, 0.006), frame)
 
     // Barra y contenido comparten placa redondeada: cada uno ocupa su franja.

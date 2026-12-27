@@ -54,6 +54,10 @@ interface StageOptions {
   float?: number
   /** Cambia el vaivén, para que dos videos no floten igual. */
   seed?: number
+  /** Color de la pared iluminada detrás de los aparatos. Con '#000' quedan sobre negro y sin sombra visible. */
+  wall?: string
+  /** Fuerza de la sombra sobre la pared, de 0 a 1. */
+  shadow?: number
 }
 
 const quadVertex = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}'
@@ -81,7 +85,46 @@ function studioLight(renderer: THREE.WebGLRenderer) {
 const draft = new URLSearchParams(location.search).has('draft')
 const detail = draft ? 0.5 : 1
 
-export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, float = 1, seed = 0 }: StageOptions) {
+/** Pared con un foco suave y la sombra real de los aparatos. Se pinta siempre detrás, aunque uno la atraviese al acercarse. */
+function createBackdrop(renderer: THREE.WebGLRenderer, wide: boolean, color: string, strength: number) {
+  renderer.shadowMap.enabled = true
+  const plane = new THREE.PlaneGeometry(16, 12)
+  const wall = new THREE.Mesh(
+    plane,
+    new THREE.ShaderMaterial({
+      // En vertical el foco queda bajo el título, para que arriba la pared ya sea casi negra.
+      uniforms: { tone: { value: new THREE.Color(color) }, spot: { value: wide ? [0.1, 0.1, 2.6, 1.5] : [-0.1, -0.6, 1.4, 1] } },
+      vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'uniform vec3 tone;uniform vec4 spot;varying vec2 p;void main(){vec2 d=(p-spot.xy)/spot.zw;gl_FragColor=vec4(tone*(.05+.95*exp(-dot(d,d))),1.);}',
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
+  wall.renderOrder = -2
+  // Va con los objetos opacos, para pintarse antes que el aparato. Por eso la mezcla es explícita.
+  const floor = new THREE.Mesh(plane, new THREE.ShadowMaterial({ opacity: strength, transparent: false, blending: THREE.CustomBlending, depthTest: false, depthWrite: false }))
+  floor.renderOrder = -1
+  floor.receiveShadow = true
+  // Solo sirve para la sombra: la luz de los aparatos sale del entorno.
+  const light = new THREE.DirectionalLight('#fff', 0.001)
+  light.castShadow = true
+  light.shadow.mapSize.set(1024, 1024)
+  light.shadow.radius = 4
+  light.shadow.bias = -0.002
+  Object.assign(light.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.1, far: 20 })
+  const group = new THREE.Group().add(wall, floor, light, light.target)
+  group.position.z = -0.95
+  return {
+    group,
+    /** Reparte las pasadas del desenfoque por una luz ancha, y así la sombra pierde definición al alejarse. */
+    aim(index: number, count: number) {
+      const radius = 1.5 * Math.sqrt((index + 0.5) / count)
+      light.position.set(-2.6 + radius * Math.cos(index * 2.39996), 4.2 + radius * Math.sin(index * 2.39996), 8)
+    },
+  }
+}
+
+export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, float = 1, seed = 0, wall = '#3d3a37', shadow = 0.85 }: StageOptions) {
   const count = draft ? Math.min(8, samples) : samples
   const W = (canvas.width = wide ? 1920 : 1080)
   const H = (canvas.height = wide ? 1080 : 1920)
@@ -97,6 +140,8 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
   const camera = new THREE.PerspectiveCamera(fov, W / H, 0.05, 60)
   camera.position.z = VH / 2 / Math.tan((fov * Math.PI) / 360)
   const environment = (scene.environment = studioLight(renderer))
+  const backdrop = createBackdrop(renderer, wide, wall, shadow)
+  scene.add(backdrop.group)
   const devices: Device[] = []
   const panels: THREE.Group[] = []
   const refresh = () => {
@@ -109,6 +154,10 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     const device = Object.assign(body, {
       pose: (keys: Key[], time: number, movement?: Movement) => pose(body.group, keys, time, movement),
       panel: (area: Area, under: string) => panel(body, ui, area, under),
+    })
+    // El vidrio y los rótulos son transparentes y no dan sombra.
+    body.group.traverse(part => {
+      if (part instanceof THREE.Mesh) part.castShadow = !(part.material as THREE.Material).transparent
     })
     scene.add(body.group)
     devices.push(device)
@@ -130,6 +179,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     const { uv } = geometry.attributes
     if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * width) / ui.width, 1 - (y + (1 - uv.getY(i)) * height) / ui.height)
     const card = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: body.texture }))
+    card.castShadow = true
     const soft = document.createElement('canvas')
     const margin = 0.25 * Math.max(w, h)
     soft.width = 512
@@ -222,9 +272,10 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     depthWrite: false,
   })
   const show = new THREE.ShaderMaterial({
-    uniforms: { image: { value: sum.texture } },
+    uniforms: { image: { value: sum.texture }, dither: { value: 0 } },
     vertexShader: quadVertex,
-    fragmentShader: 'uniform sampler2D image;varying vec2 u;void main(){vec3 c=clamp(texture2D(image,u).rgb,0.,1.);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c,1.);}',
+    // El ruido de medio nivel evita franjas en el degradado de la pared.
+    fragmentShader: 'uniform sampler2D image;uniform float dither;varying vec2 u;void main(){vec3 c=clamp(texture2D(image,u).rgb,0.,1.);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c+dither*(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.);}',
     depthTest: false,
   })
   const quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(2, 2), accumulator)
@@ -245,6 +296,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
       renderer.setRenderTarget(sum)
       renderer.render(quadScene, quadCamera)
     }
+    show.uniforms.dither!.value = Number(backdrop.group.visible)
     quad.material = show
     renderer.setRenderTarget(null)
     renderer.render(quadScene, quadCamera)
@@ -255,7 +307,10 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     // Cada plano levanta los suyos en `set`. Sin esto quedarían los del plano dibujado antes.
     for (const panel of panels) panel.visible = false
     refresh()
-    accumulate(count, 0, i => set(time + ((i + 0.5) / count - 0.5) * shutter))
+    accumulate(count, 0, i => {
+      backdrop.aim(i, count)
+      set(time + ((i + 0.5) / count - 0.5) * shutter)
+    })
     g.drawImage(renderer.domElement, 0, 0, W, H)
   }
 

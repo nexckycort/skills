@@ -53,9 +53,50 @@ export function canvasTexture(canvas: HTMLCanvasElement) {
   return texture
 }
 
+/** Manchas amplias que se repiten sin costura, de 0 a 1. Sin detalle fino: brillaría y temblaría al moverse. */
+function smudges(size: number, seed: number) {
+  const random = (x: number, y: number, k: number) => {
+    const value = Math.sin(x * 127.1 + y * 311.7 + k * 74.7 + seed * 19.3) * 43758.5453
+    return value - Math.floor(value)
+  }
+  const ease = (x: number) => x * x * (3 - 2 * x)
+  const values = new Float32Array(size * size)
+  for (const [k, [cells, weight]] of ([[3, 0.5], [7, 0.3], [17, 0.2]] as const).entries())
+    for (let i = 0; i < values.length; i++) {
+      const x = ((i % size) / size) * cells
+      const y = (Math.floor(i / size) / size) * cells
+      const [left, top] = [Math.floor(x), Math.floor(y)]
+      const at = (dx: number, dy: number) => random((left + dx) % cells, (top + dy) % cells, k)
+      const [u, v] = [ease(x - left), ease(y - top)]
+      values[i]! += weight * ((at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v)
+    }
+  return values
+}
+
+/** Pulido desigual, como el de un objeto usado: la aspereza varía entre `from` y `to`. En metal, más de 0,07 de diferencia parece suciedad. */
+export function worn(material: THREE.MeshStandardMaterial, from: number, to: number, seed = 1) {
+  const size = 256
+  const pixels = new Uint8Array(size * size * 4)
+  for (const [i, value] of smudges(size, seed).entries()) {
+    const spread = Math.max(0, Math.min(1, (value - 0.25) * 2))
+    pixels.fill(Math.round((255 * (from + (to - from) * spread)) / to), i * 4, i * 4 + 4)
+  }
+  const map = new THREE.DataTexture(pixels, size, size)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.magFilter = THREE.LinearFilter
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.anisotropy = 8
+  map.needsUpdate = true
+  material.roughness = to
+  material.roughnessMap = map
+  return material
+}
+
 /** Reflejo del estudio sobre la pantalla. Three.js ignora envMapIntensity si el entorno viene de la escena, así que lleva su propio envMap. */
 export function glassMaterial(environment: THREE.Texture, intensity = 0.13) {
-  return new THREE.MeshStandardMaterial({ color: '#000', metalness: 0, roughness: 0.06, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMap: environment, envMapIntensity: intensity })
+  const glass = new THREE.MeshStandardMaterial({ color: '#000', metalness: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMap: environment, envMapIntensity: intensity })
+  return worn(glass, 0.05, 0.13, 3)
 }
 
 export function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {

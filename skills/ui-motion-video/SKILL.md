@@ -5,7 +5,7 @@ license: MIT
 compatibility: Linux or macOS. The setup script downloads Bun, FFmpeg, and Chromium when they are missing.
 metadata:
   author: nexckycort
-  version: '1.3.0'
+  version: '1.4.0'
 ---
 
 # Animated product videos

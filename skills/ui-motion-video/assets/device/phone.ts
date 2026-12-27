@@ -1,7 +1,7 @@
 // Teléfono genérico modelado con Three.js. La proporción del lienzo de la interfaz fija la del cuerpo.
 import * as THREE from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
-import { canvasTexture, flat, glassMaterial, mesh, rounded, type Body, type Point } from './shapes.ts'
+import { canvasTexture, flat, glassMaterial, mesh, rounded, worn, type Body, type Point } from './shapes.ts'
 
 /** Centro del objetivo principal, para entrar por él. */
 export const lens: Point = [0.27, 0.8]
@@ -54,7 +54,7 @@ export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture): 
     if (back) part.rotation.y = Math.PI
     return part
   }
-  const metal = new THREE.MeshStandardMaterial({ color: '#cbbfae', metalness: 1, roughness: 0.24 })
+  const metal = worn(new THREE.MeshStandardMaterial({ color: '#cbbfae', metalness: 1 }), 0.27, 0.34)
   const dark = new THREE.MeshStandardMaterial({ color: '#0a0908', metalness: 0.2, roughness: 0.25 })
 
   const body = new THREE.ExtrudeGeometry(rounded(bodyWidth - 0.03, bodyHeight - 0.03, 0.12), { depth: 0.062, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 8, curveSegments: 40 })
@@ -68,7 +68,7 @@ export function createPhone(ui: HTMLCanvasElement, environment: THREE.Texture): 
   const glass = glassMaterial(environment)
   add(front, glass, 0, 0, 0.0535)
 
-  add(flat(bodyWidth - 0.012, bodyHeight - 0.012, 0.133), new THREE.MeshStandardMaterial({ color: '#3a332c', metalness: 0.55, roughness: 0.42 }), 0, 0, -0.0517, true)
+  add(flat(bodyWidth - 0.012, bodyHeight - 0.012, 0.133), worn(new THREE.MeshStandardMaterial({ color: '#3a332c', metalness: 0.55 }), 0.4, 0.5, 2), 0, 0, -0.0517, true)
   const optics = new THREE.MeshBasicMaterial({ map: lensTexture() })
   for (const [x, y, r] of [[...lens, 0.125], [0.27, 0.49, 0.125], [0, 0.645, 0.085]] as const) {
     const ring = (radius: number, depth: number, material: THREE.Material, z: number) => {
