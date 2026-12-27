@@ -1,4 +1,7 @@
 // Puente con FFmpeg: decodifica, codifica y convierte sin otras librerías de imagen.
+import { existsSync } from 'node:fs'
+import { mkdir, rename, rm } from 'node:fs/promises'
+
 export interface Pixels {
   width: number
   height: number
@@ -47,7 +50,58 @@ export function encoder(output: string, { overwrite = true, preset = 'fast' } = 
       await process.stdin.end()
       if (await process.exited) throw new Error('ffmpeg falló')
     },
-    kill: () => process.kill(),
+    // Con una señal normal, FFmpeg sigue esperando fotogramas y el render no termina.
+    kill: () => process.kill('SIGKILL'),
+  }
+}
+
+/** Fotogramas por tramo: lo máximo que se pierde si el render se corta. */
+const span = 60
+
+/**
+ * Codificador que guarda tramos terminados en `salida.parts` y los une al cerrar.
+ * Si la carpeta ya existe con la misma huella, `done` indica cuántos fotogramas se pueden saltar.
+ */
+export async function resumable(output: string, { key, total, preset }: { key: string; total: number; preset: string }) {
+  const folder = `${output}.parts`
+  const mark = Bun.file(`${folder}/huella`)
+  const part = (index: number) => `${String(index).padStart(5, '0')}.mp4`
+  let index = 0
+  if ((await mark.exists()) && (await mark.text()) === key) {
+    while (index * span < total && existsSync(`${folder}/${part(index)}`)) index++
+  } else {
+    // Sin la huella, la carpeta no es de un render anterior y puede contener otra cosa.
+    if (existsSync(folder) && !(await mark.exists())) throw new Error(`${folder} ya existe y no es de un render. Muévela o elige otra salida`)
+    await rm(folder, { recursive: true, force: true })
+    await mkdir(folder, { recursive: true })
+    await Bun.write(mark, key)
+  }
+  const done = Math.min(index * span, total)
+  const open = `${folder}/abierto.mp4`
+  let video: ReturnType<typeof encoder> | undefined
+  let written = 0
+  const finish = async () => {
+    await video?.close()
+    video = undefined
+    // Solo los tramos completos reciben su nombre definitivo.
+    await rename(open, `${folder}/${part(index++)}`)
+    written = 0
+  }
+  return {
+    done,
+    async write(frame: Uint8Array) {
+      video ??= encoder(open, { preset })
+      await video.write(frame)
+      if (++written === span) await finish()
+    },
+    async close() {
+      if (written) await finish()
+      const list = `${folder}/lista.txt`
+      await Bun.write(list, Array.from({ length: index }, (_, i) => `file '${part(i)}'\n`).join(''))
+      await run([...ffmpeg, '-y', '-f', 'concat', '-i', list, '-c', 'copy', '-movflags', '+faststart', output])
+      await rm(folder, { recursive: true })
+    },
+    kill: () => video?.kill(),
   }
 }
 

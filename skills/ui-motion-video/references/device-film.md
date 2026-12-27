@@ -52,6 +52,8 @@ DRAFT=1 ./motion render-device wide draft.mp4 # faster and softer, for checking 
 
 The renderer prints the graphics card it found. Without one it draws with the processor, which takes several seconds per frame. `GL` overrides Chromium's graphics flags, `CHROME` selects another browser, and `PAGES` sets how many pages render in parallel.
 
+If a render stops halfway, run the same command again and it continues from the last finished block of 60 frames. Until it ends, the blocks stay in `wide.mp4.parts`. The render starts over when any file loaded by the page, the options, Chromium, or the graphics card changed, so two versions never mix. Delete that folder to discard an unfinished render.
+
 Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the timing, the size, and the frame rate, but draws the 3D scene at half resolution with 8 motion blur passes instead of 28. Combine it with `FROM` and `TO`, in frames, to review one section. In the browser, open `index.html?draft`. Check small text and final sharpness in a full render, and never deliver a draft. Covers ignore `DRAFT`.
 
 - **Interface:** draw it on the `ui` canvas at three times the product's size in points. Take sizes, colors, icons, and strings from the product code. Use real screenshots where the result depends on native code.
