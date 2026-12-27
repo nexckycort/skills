@@ -1,6 +1,6 @@
 // Motor de demos con aparatos 3D: escena, poses, desenfoque de movimiento y portada. Todo depende solo del tiempo.
 import * as THREE from 'three'
-import { clamp, words as drawWords, type Line } from './motion.ts'
+import { clamp, words as drawWords, type Line, type Placement } from './motion.ts'
 import { canvasTexture, flat, type Body, type Point } from './shapes.ts'
 
 export type Turn = [pitch: number, yaw: number, roll: number]
@@ -16,6 +16,15 @@ export interface Area {
   radius: number
 }
 
+export interface Movement {
+  /** El plano corta en movimiento. `rest` lo deja quieto al empezar, al terminar o en ambos, por ejemplo si continúa en el siguiente. */
+  rest?: 'start' | 'end' | 'both'
+  /** Cuánto se retrasa el giro respecto a la posición, en la unidad de las claves. */
+  lag?: number
+  /** Fuerza de la flotación en este plano. 0 la apaga. */
+  float?: number
+}
+
 export interface Panel {
   /** Separa el panel de la pantalla, en unidades de la escena. 0 lo deja pegado e invisible. */
   lift(height: number): void
@@ -23,7 +32,7 @@ export interface Panel {
 
 export type Device<B extends Body = Body> = B & {
   /** Coloca el aparato según sus claves. La curva de Hermite evita que la cámara se frene en cada una. */
-  pose(keys: Key[], time: number): void
+  pose(keys: Key[], time: number, movement?: Movement): void
   /** Trozo de la interfaz, en píxeles del lienzo, que puede despegarse de la pantalla. `under` es el color del hueco que deja. */
   panel(area: Area, under: string): Panel
 }
@@ -41,6 +50,10 @@ interface StageOptions {
   /** Tiempo de obturador en segundos: más largo, más estela. */
   shutter?: number
   samples?: number
+  /** Fuerza de la flotación en todos los planos. 0 la apaga. */
+  float?: number
+  /** Cambia el vaivén, para que dos videos no floten igual. */
+  seed?: number
 }
 
 const quadVertex = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}'
@@ -68,7 +81,7 @@ function studioLight(renderer: THREE.WebGLRenderer) {
 const draft = new URLSearchParams(location.search).has('draft')
 const detail = draft ? 0.5 : 1
 
-export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }: StageOptions) {
+export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, float = 1, seed = 0 }: StageOptions) {
   const count = draft ? Math.min(8, samples) : samples
   const W = (canvas.width = wide ? 1920 : 1080)
   const H = (canvas.height = wide ? 1080 : 1920)
@@ -94,7 +107,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
   function add<B extends Body>(create: (ui: HTMLCanvasElement, environment: THREE.Texture) => B, ui: HTMLCanvasElement): Device<B> {
     const body = create(ui, environment)
     const device = Object.assign(body, {
-      pose: (keys: Key[], time: number) => pose(body.group, keys, time),
+      pose: (keys: Key[], time: number, movement?: Movement) => pose(body.group, keys, time, movement),
       panel: (area: Area, under: string) => panel(body, ui, area, under),
     })
     scene.add(body.group)
@@ -146,8 +159,8 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
     }
   }
 
-  function pose(group: THREE.Group, keys: Key[], time: number) {
-    const rows = keys.map(([t, point, place, scale, turn]) => [t, [...point, ...place, Math.log(scale), ...turn]] as const)
+  /** Valores de las claves en un instante. Antes y después de ellas sigue la inercia, que se apaga al final. */
+  function interpolate(rows: (readonly [number, number[]])[], time: number, rest: Movement['rest']) {
     let i = 0
     while (i < rows.length - 2 && time > rows[i + 1]![0]) i++
     const [t0, p0] = rows[i]!
@@ -156,17 +169,38 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
     const after = rows[i + 2]
     const span = t1 - t0 || 1
     const u = clamp((time - t0) / span)
+    const early = Math.min(0, time - t0)
+    const late = Math.max(0, time - t1)
     const slope = (a: number, b: number) => (Math.sign(a) === Math.sign(b) ? (2 * a * b) / (a + b || 1) : 0)
-    const [px, py, x, y, logScale, pitch, yaw, roll] = p0.map((a, j) => {
+    return p0.map((a, j) => {
       const b = p1[j]!
       const d = (b - a) / span
-      const start = before ? slope((a - before[1][j]!) / (t0 - before[0]), d) : 0
-      const end = after ? slope(d, (after[1][j]! - b) / (after[0] - t1)) : 0
-      return (2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * span * start + (-2 * u ** 3 + 3 * u * u) * b + (u ** 3 - u * u) * span * end
-    }) as [number, number, number, number, number, number, number, number]
+      const start = before ? slope((a - before[1][j]!) / (t0 - before[0]), d) : rest === 'start' || rest === 'both' ? 0 : d
+      const end = after ? slope(d, (after[1][j]! - b) / (after[0] - t1)) : rest === 'end' || rest === 'both' ? 0 : d
+      const inside = (2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * span * start + (-2 * u ** 3 + 3 * u * u) * b + (u ** 3 - u * u) * span * end
+      return inside + early * start + end * 0.4 * span * (1 - Math.exp(-late / (0.4 * span)))
+    })
+  }
+
+  /** Vaivén de un eje. La semilla cambia su ritmo y su fase. */
+  const sway = (axis: number, speed: number, phase: number) => {
+    const random = (k: number) => {
+      const value = Math.sin(seed * 91.7 + axis * 47.3 + k * 13.1) * 43758.5453
+      return value - Math.floor(value)
+    }
+    const pace = seed ? speed * (0.7 + 0.6 * random(1)) : speed
+    const offset = seed ? 2 * Math.PI * random(2) : phase
+    return (time: number) => Math.sin(time * pace + offset)
+  }
+  const sways = [sway(0, 0.9, 0), sway(1, 0.65, 1), sway(2, 0.5, 0)] as const
+
+  function pose(group: THREE.Group, keys: Key[], time: number, { rest, lag = 0.2, float: strength = float }: Movement = {}) {
+    const [px, py, x, y, logScale] = interpolate(keys.map(([t, point, place, scale]) => [t, [...point, ...place, Math.log(scale)]] as const), time, rest) as [number, number, number, number, number]
+    // El giro llega después: si todo se detiene a la vez, el aparato parece no pesar.
+    const [pitch, yaw, roll] = interpolate(keys.map(([t, , , , turn]) => [t, turn] as const), time - lag, rest) as Turn
     const degrees = Math.PI / 180
     const scale = Math.exp(logScale)
-    group.rotation.set((pitch + 1.2 * Math.sin(time * 0.9)) * degrees, (yaw + 1.8 * Math.sin(time * 0.65 + 1)) * degrees, (roll + 0.6 * Math.sin(time * 0.5)) * degrees)
+    group.rotation.set((pitch + 1.2 * strength * sways[0](time)) * degrees, (yaw + 1.8 * strength * sways[1](time)) * degrees, (roll + 0.6 * strength * sways[2](time)) * degrees)
     group.scale.setScalar(scale)
     const anchor = new THREE.Vector3(px, py, 0).applyEuler(group.rotation).multiplyScalar(scale)
     group.position.set(x - anchor.x, y - anchor.y, -anchor.z)
@@ -236,7 +270,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28 }:
     g.fillRect(0, 0, W, H * 0.31)
   }
 
-  const words = (lines: Line[], time: number, end = Infinity, place: { x: number; y: number; align?: 'center' | 'left' } = { x: W / 2, y: H / 2 }) => drawWords(g, lines, time, end, place)
+  const words = (lines: Line[], time: number, end = Infinity, place: Placement = { x: W / 2, y: H / 2 }) => drawWords(g, lines, time, end, place)
 
   /**
    * Recorte de una persona en el plano de la pantalla, que puede salirse del aparato.

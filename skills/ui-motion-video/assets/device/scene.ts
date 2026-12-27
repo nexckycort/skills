@@ -1,5 +1,5 @@
 // Ejemplo mínimo para una app móvil: tres planos y una portada. Sustituye drawUI y los planos por los del producto.
-import { createStage, type Key, type Pose } from './engine.ts'
+import { createStage, type Key, type Movement, type Pose } from './engine.ts'
 import { cover, fonts, io, picture, pictures } from './motion.ts'
 import { createPhone, lens } from './phone.ts'
 import { timeline } from './timeline.ts'
@@ -53,7 +53,7 @@ function drawUI(value: number, photo?: { x: number; y: number; width: number }) 
 const side: [number, number] = wide ? [1.16, 0] : [0, -0.46]
 const size = wide ? 1.13 : 1.18
 const center = phone.uv(585, 1300)
-const film = (keys: Key[], b: number) => render3D(time => phone.pose(keys, time / beat), b * beat)
+const film = (keys: Key[], b: number, movement?: Movement) => render3D(time => phone.pose(keys, time / beat, movement), b * beat)
 
 function control(b: number) {
   drawUI(io((b - 1.6) / 2.4))
@@ -65,6 +65,7 @@ function control(b: number) {
       [6, center, side, size, [0, 8, 0]],
     ],
     b,
+    { rest: 'end' }, // El plano siguiente continúa desde esta pose.
   )
   shade(io(b / 0.6))
   words(
@@ -74,7 +75,7 @@ function control(b: number) {
     ],
     b * beat,
     5.4 * beat,
-    wide ? { x: X - W * 0.235, y: Y } : { x: X, y: H * 0.155 },
+    { ...(wide ? { x: X - W * 0.235, y: Y } : { x: X, y: H * 0.155 }), entrance: 'mask' },
   )
 }
 
@@ -89,12 +90,13 @@ function enterLens(b: number) {
       [3, lens, [0, 0], 34, [0, 180, 0]],
     ],
     b,
+    { rest: 'start' },
   )
 }
 
 function result(b: number) {
   cover(g, images.after, 0, 0, W, H, 1.02 + 0.03 * b)
-  words([{ text: 'Tu mirada.', size: 200, font: 'TitleItalic' }], b * beat - 0.2, Infinity, { x: X, y: H * 0.8 })
+  words([{ text: 'Tu mirada.', size: 200, font: 'TitleItalic' }], b * beat - 0.2, Infinity, { x: X, y: H * 0.8, entrance: 'track' })
 }
 
 timeline(g, beat, [

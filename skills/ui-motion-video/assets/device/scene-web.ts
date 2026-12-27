@@ -2,7 +2,7 @@
 import { createBrowser } from './browser.ts'
 import { areas, color, desktop, drawDesktop, drawMobile, mobile } from './dashboard.ts'
 import { createStage, type Key } from './engine.ts'
-import { clamp, fonts, io, mix, out } from './motion.ts'
+import { clamp, fonts, io, mix, out, spring, type Placement } from './motion.ts'
 import { createLaptop } from './laptop.ts'
 import { createPhone } from './phone.ts'
 import { timeline } from './timeline.ts'
@@ -32,7 +32,7 @@ const cards = (['sales', 'orders', 'visits', 'chart', 'list'] as const).map(name
   const { x, y, width, height } = areas[name]
   return browser.panel({ x: x * scale, y: y * scale, width: width * scale, height: height * scale, radius: 18 * scale }, color.page)
 })
-const title = wide ? { x: X - W * 0.27, y: Y } : { x: X, y: H * 0.15 }
+const title: Placement = { ...(wide ? { x: X - W * 0.27, y: Y } : { x: X, y: H * 0.15 }), entrance: 'mask' }
 const big = wide ? 150 : 158
 
 /** El portátil se abre y la pantalla se enciende. */
@@ -79,7 +79,7 @@ function click(b: number) {
   ]
   render3D(time => laptop.pose(keys, time / beat), b * beat)
   if (!wide) shade(io((b - 3) / 0.6))
-  if (!wide) words([{ text: 'Un clic.', size: 190, font: 'TitleItalic' }], (b - 3.1) * beat, 2.5 * beat, title)
+  if (!wide) words([{ text: 'Un clic.', size: 190, font: 'TitleItalic' }], (b - 3.1) * beat, 2.5 * beat, { ...title, entrance: 'punch' })
 }
 
 /** La página se separa en capas. */
@@ -97,7 +97,7 @@ function layers(b: number) {
   render3D(time => {
     const t = time / beat
     browser.pose(keys, t)
-    cards.forEach((card, i) => card.lift((0.16 + 0.05 * (i % 3)) * out((t - 1 - i * 0.16) / 1.3) * (1 - io((t - 4.2 - i * 0.08) / 1))))
+    cards.forEach((card, i) => card.lift((0.16 + 0.05 * (i % 3)) * spring(t - 1 - i * 0.16, 0.8) * (1 - io((t - 4.2 - i * 0.08) / 1))))
   }, b * beat)
   shade(io(b / 0.6))
   words([{ text: 'Cada dato', size: big * 0.9, font: 'Title' }, { text: 'a la vista.', size: big, font: 'TitleItalic', color: accent, at: 0.4 * beat }], (b - 0.6) * beat, 4.6 * beat, title)
@@ -133,7 +133,7 @@ function closing(b: number) {
   g.beginPath()
   g.arc(X, Y, Math.hypot(W, H) * 0.52 * out(b / 1.3), 0, 7)
   g.fill()
-  words([{ text: 'Tu producto.', size: wide ? 220 : 180, font: 'TitleItalic', color: '#1c1a22' }, { text: 'tuproducto.com', size: 42, font: 'Label', color: '#5b4bff', at: 0.5 }], (b - 0.5) * beat)
+  words([{ text: 'Tu producto.', size: wide ? 220 : 180, font: 'TitleItalic', color: '#1c1a22' }, { text: 'tuproducto.com', size: 42, font: 'Label', color: '#5b4bff', at: 0.5 }], (b - 0.5) * beat, Infinity, { x: X, y: Y, entrance: 'mask' })
 }
 
 timeline(g, beat, [

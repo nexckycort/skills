@@ -62,6 +62,14 @@ Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the t
 - **Motion blur:** each frame averages 28 renders. If fast spins show separate copies of an edge, shorten `shutter` before raising `samples`.
 - **Glass:** Three.js ignores `envMapIntensity` when the environment comes from the scene. Assign `envMap` to the material, or its reflections will wash out the screen.
 
+## Movement with weight
+
+- **Cuts:** shots start and end in motion, so a cut keeps the energy. Pass `{ rest: 'end' }` to `pose` when the next shot continues from the same pose, `{ rest: 'start' }` in that next shot, and `{ rest: 'both' }` for a calm moment.
+- **Rotation:** it arrives 0.2 beats after the position, as it would in a heavy object. Change it with `lag`, or use 0 when the angle must match an exact instant.
+- **Floating:** pass a different `seed` to `createStage` in each video so that they do not all sway alike. Lower `float` for a sober tone, and use 0 in shots with small text.
+- **Bounce:** use `spring(time, peak, bounce)` for light things that react: a card that lifts, a button, a badge. Never use it on the camera or on the whole device. Keep `bounce` at 0.12 or less.
+- **Type:** `words` accepts `entrance`: `rise` comes up out of focus, `mask` slides from behind an edge, `punch` lands on a beat, and `track` closes the letter spacing. Choose one for the whole video according to the brand, and save a second one for the key moment or the closing.
+
 ## Start from a screen recording
 
 A recording of the real app gives exact type, spacing, and animations. Ask for one when the source code is not available.
