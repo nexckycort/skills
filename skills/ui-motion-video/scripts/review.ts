@@ -12,19 +12,31 @@ const video = resolve(input)
 const { dir, name } = parse(video)
 const sheet = `${dir}/${name}.contact.jpg`
 interface Stream {
+  codec_name: string
   codec_type: string
+  width?: number
+  height?: number
   avg_frame_rate: string
+  nb_frames?: string
   duration?: string
 }
 const entries = 'stream=codec_name,codec_type,width,height,avg_frame_rate,nb_frames,duration:format=duration'
 const info = JSON.parse(new TextDecoder().decode(await run(['ffprobe', '-v', 'error', '-show_entries', entries, '-of', 'json', video]))) as { streams: Stream[]; format: { duration: string } }
-console.log(JSON.stringify(info, null, 2))
 const picture = info.streams.find(stream => stream.codec_type === 'video')
 const sound = info.streams.find(stream => stream.codec_type === 'audio')
 if (!picture) throw new Error('El archivo no tiene video')
 const [frames = 0, seconds = 1] = picture.avg_frame_rate.split('/').map(Number)
 const fps = frames / seconds
 if (!(fps > 0)) throw new Error('No se conoce la velocidad del video')
+// Una línea con lo que ffprobe sabe del archivo: el JSON completo no aporta más.
+const length = (value?: string) => (value ? `${Number(value).toFixed(2)} s` : 'duración desconocida')
+console.log(
+  [
+    `Video ${picture.codec_name} ${picture.width}x${picture.height}, ${+fps.toFixed(3)} fps, ${picture.nb_frames ?? '?'} fotogramas, ${length(picture.duration)}`,
+    sound ? `Audio ${sound.codec_name}, ${length(sound.duration)}` : 'Sin pista de audio',
+    `Archivo ${length(info.format.duration)}`,
+  ].join('. '),
+)
 
 const warnings: string[] = []
 const time = (value: number) => `${value.toFixed(2)} s`
@@ -66,7 +78,7 @@ const spikes = [...levels].flatMap((level, i) => {
   const after = level - (levels[i + 1] ?? level)
   return Math.abs(before) > 10 && Math.abs(after) > 10 && before * after > 0 ? [i] : []
 })
-console.log('Fotogramas', count, 'Cambios de brillo aislados (desde cero)', JSON.stringify(spikes))
+console.log(`Fotogramas leídos ${count}. Saltos de brillo aislados${spikes.length ? ` (fotogramas desde cero): ${spikes.join(' ')}` : ': ninguno'}`)
 if (spikes.length) warnings.push(`${spikes.length} fotogramas con un salto de brillo aislado`)
 
 const flashes = findFlashes(pixels, fps)
@@ -89,8 +101,7 @@ function nearest(values: Float64Array, rate: number, offset: number, at: number,
 
 // Sonido
 if (!sound || !meter || !report) {
-  console.log('Sin pista de audio')
-  if (given.length) warnings.push('Hay golpes que comprobar, pero el video no tiene audio')
+  if (given.length) console.log('Sin audio: los golpes no se comprueban')
 } else {
   const text = await report
   if (await meter.exited) throw new Error(`No se pudo medir el audio\n${text}`)
@@ -112,13 +123,14 @@ if (!sound || !meter || !report) {
     const { flux, rate, hop, size: length } = await attacks(video, ['-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0'])
     const start = (hop + length / 2) / rate
     console.log(given.length ? 'Golpes' : 'Cortes (un corte sin sonido propio no es un fallo)')
-    console.log('segundo  imagen  sonido  diferencia')
+    console.log(given.length ? 'segundo imagen sonido diferencia' : 'corte sonido diferencia')
     for (const cue of cues) {
       const seen = given.length ? nearest(peaks, fps, 0, cue, 4) : cue
       const heard = nearest(flux, rate / hop, start, cue, 5)
       const delta = seen === undefined || heard === undefined ? undefined : Math.round((heard - seen) * 1000)
-      const cell = (value?: number) => (value?.toFixed(2) ?? '-').padStart(6)
-      console.log(`${cue.toFixed(2).padStart(7)}  ${cell(seen)}  ${cell(heard)}  ${delta === undefined ? '-' : `${delta > 0 ? '+' : ''}${delta} ms`}`)
+      const cell = (value?: number) => value?.toFixed(2) ?? '-'
+      // Sin golpes, la imagen es el propio corte.
+      console.log([cue.toFixed(2), ...(given.length ? [cell(seen)] : []), cell(heard), delta === undefined ? '-' : `${delta > 0 ? '+' : ''}${delta} ms`].join(' '))
       if (!given.length) continue
       if (heard === undefined) warnings.push(`No se distingue un sonido cerca de ${time(cue)}`)
       if (seen === undefined) warnings.push(`No se distingue un cambio de imagen cerca de ${time(cue)}. Compruébalo a ojo`)
@@ -128,4 +140,4 @@ if (!sound || !meter || !report) {
 }
 
 console.log(sheet)
-console.log(warnings.length ? `\nAvisos:\n${warnings.map(warning => `- ${warning}`).join('\n')}` : '\nSin avisos')
+console.log(warnings.length ? `Avisos:\n${warnings.map(warning => `- ${warning}`).join('\n')}` : 'Sin avisos')

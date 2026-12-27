@@ -1,6 +1,6 @@
 #!/bin/sh
 # sh setup.sh                     Instala solo lo que falta.
-# sh setup.sh app|web [carpeta]   Además crea un video listo para editar.
+# sh setup.sh app|web|both|suite|photo [carpeta]   Además crea un video listo para editar.
 # Linux y macOS. No cambia la configuración de la terminal y solo usa sudo si lo confirmas. Lo descargado queda en
 # ~/.local/share/ui-motion-video (o UI_MOTION_HOME) y Chromium en la caché de Playwright.
 set -eu
@@ -17,8 +17,8 @@ fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
 case $kind in
-  '' | app | web) ;;
-  *) fail 'usa: sh setup.sh [app|web] [carpeta]' ;;
+  '' | app | web | both | suite | photo) ;;
+  *) fail 'usa: sh setup.sh [app|web|both|suite|photo] [carpeta]' ;;
 esac
 if [ -n "$kind" ] && [ -e "$folder" ]; then fail "$folder ya existe. Elige otra carpeta."; fi
 
@@ -153,7 +153,7 @@ if ! check; then
 fi
 
 if [ -z "$kind" ]; then
-  say 'Todo listo. Crea un video con: sh setup.sh app|web carpeta'
+  say 'Todo listo. Crea un video con: sh setup.sh app|web|both|suite|photo carpeta'
   exit 0
 fi
 
@@ -162,10 +162,15 @@ cp "$here"/../assets/device/* "$folder/"
 cd "$folder"
 printf '{"private":true}\n' >package.json
 bun add --silent three@0.187.0 @fontsource/instrument-serif@5 @fontsource/inter@5
-if [ "$kind" = web ]; then
-  mv scene-web.ts scene.ts
-else
-  rm scene-web.ts dashboard.ts
+case $kind in
+  web) mv scene-web.ts scene.ts ;;
+  both) mv scene-both.ts scene.ts ;;
+  suite) mv scene-suite.ts scene.ts ;;
+  photo) mv scene-photo.ts scene.ts ;;
+esac
+rm -f scene-web.ts scene-both.ts scene-suite.ts scene-photo.ts
+[ "$kind" = suite ] || rm dashboard.ts
+if [ "$kind" = photo ]; then
   # Imágenes de muestra para que el ejemplo funcione antes de poner las propias.
   sample() { ffmpeg -v error -nostdin -f lavfi -i "gradients=s=1600x2000:n=3:c0=$2:c1=$3:c2=$4:x0=0:y0=0:x1=1600:y1=2000" -frames:v 1 -update 1 "media/$1.jpg"; }
   sample before 0x8d8a86 0xb9b5ae 0x6f6d6a

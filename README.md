@@ -21,7 +21,8 @@ Creates animated product demos with a 3D phone, laptop, or browser window. Every
 
 - 3D devices with motion blur, interface cards that lift off the screen, and animated type
 - Vertical and horizontal MP4 at 30 fps, renders that continue after an interruption, fast drafts, and matching covers
-- Tools to find the beat of a song, cut out people, and check the final video for flashes, sound level, and sync
+- Example films to start from: app, website, both together, product suite, and photo app
+- Sound effects synthesized and mixed with one command, tools to find the beat of a song and cut out people, and a check of the final video for flashes, sound level, and sync
 - A setup script that downloads whatever is missing
 
 **Requirements:** Linux or macOS. Windows is not supported.

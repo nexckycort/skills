@@ -1,4 +1,5 @@
 // Abre Chromium y lo controla con Bun.WebView.   bun browser.ts   Muestra dónde está el Chromium de la skill.
+import { rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +23,9 @@ export function findChromium() {
   }
   throw new Error('Falta Chromium. Ejecuta setup.sh.')
 }
+
+// Una señal termina el proceso sin avisar a `exit`, y Chromium seguiría abierto ocupando la tarjeta gráfica.
+for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.once(signal, () => process.exit(code))
 
 export type Browser = Awaited<ReturnType<typeof openBrowser>>
 export type Page = Awaited<ReturnType<Browser['newPage']>>
@@ -53,7 +57,10 @@ export async function openBrowser(args: string[]) {
   const program = findChromium()
   const profile = await mkdtemp(join(tmpdir(), 'ui-motion-'))
   const chromium = Bun.spawn([program, ...flags, `--user-data-dir=${profile}`, ...args, 'about:blank'], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
-  const kill = () => chromium.kill('SIGKILL')
+  const kill = () => {
+    chromium.kill('SIGKILL')
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+  }
   process.once('exit', kill)
   const views: Bun.WebView[] = []
 
@@ -61,7 +68,7 @@ export async function openBrowser(args: string[]) {
     for (const view of views) view.close()
     // Con SIGTERM cierra también sus procesos, que si no siguen escribiendo en el perfil.
     chromium.kill('SIGTERM')
-    const timer = setTimeout(kill, 5000)
+    const timer = setTimeout(() => chromium.kill('SIGKILL'), 5000)
     await chromium.exited
     clearTimeout(timer)
     process.off('exit', kill)

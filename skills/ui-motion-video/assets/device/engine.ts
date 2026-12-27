@@ -1,6 +1,6 @@
 // Motor de demos con aparatos 3D: escena, poses, desenfoque de movimiento y portada. Todo depende solo del tiempo.
 import * as THREE from 'three'
-import { clamp, words as drawWords, type Line, type Placement } from './motion.ts'
+import { clamp, words as drawWords, type Entrance, type Line, type Placement } from './motion.ts'
 import { canvasTexture, flat, type Body, type Point } from './shapes.ts'
 
 export type Turn = [pitch: number, yaw: number, roll: number]
@@ -30,10 +30,25 @@ export interface Panel {
   lift(height: number): void
 }
 
+/** Parte de la interfaz, en puntos. */
+export type Region = Pick<Area, 'x' | 'y' | 'width' | 'height'>
+
+export interface Framing {
+  /** `beside` deja libre el sitio del título: a la izquierda en horizontal y arriba en vertical. `center` usa todo el encuadre. */
+  at?: 'beside' | 'center'
+  /** Parte del hueco que ocupa. Con más de 1 se sale. */
+  fill?: number
+  /** Puntos de aire alrededor de la parte. */
+  margin?: number
+  turn?: Turn
+}
+
 export type Device<B extends Body = Body> = B & {
+  /** Pose que encuadra una parte de la interfaz, o el aparato completo si es `null`. */
+  frame(region: Region | null, framing?: Framing): Pose
   /** Coloca el aparato según sus claves. La curva de Hermite evita que la cámara se frene en cada una. */
   pose(keys: Key[], time: number, movement?: Movement): void
-  /** Trozo de la interfaz, en píxeles del lienzo, que puede despegarse de la pantalla. `under` es el color del hueco que deja. */
+  /** Trozo de la interfaz, en puntos, que puede despegarse de la pantalla. `under` es el color del hueco que deja. */
   panel(area: Area, under: string): Panel
 }
 
@@ -49,12 +64,13 @@ interface StageOptions {
   wide: boolean
   /** Tiempo de obturador en segundos: más largo, más estela. */
   shutter?: number
+  /** Pasadas por fotograma en los movimientos rápidos. Los planos lentos usan menos. */
   samples?: number
   /** Fuerza de la flotación en todos los planos. 0 la apaga. */
   float?: number
   /** Cambia el vaivén, para que dos videos no floten igual. */
   seed?: number
-  /** Color de la pared iluminada detrás de los aparatos. Con '#000' quedan sobre negro y sin sombra visible. */
+  /** Color de la pared iluminada detrás de los aparatos. Los tonos claros se oscurecen. Con '#000' quedan sobre negro y sin sombra visible. */
   wall?: string
   /** Fuerza de la sombra sobre la pared, de 0 a 1. */
   shadow?: number
@@ -86,14 +102,14 @@ const draft = new URLSearchParams(location.search).has('draft')
 const detail = draft ? 0.5 : 1
 
 /** Pared con un foco suave y la sombra real de los aparatos. Se pinta siempre detrás, aunque uno la atraviese al acercarse. */
-function createBackdrop(renderer: THREE.WebGLRenderer, wide: boolean, color: string, strength: number) {
+function createBackdrop(renderer: THREE.WebGLRenderer, wide: boolean, color: THREE.Color, strength: number) {
   renderer.shadowMap.enabled = true
   const plane = new THREE.PlaneGeometry(16, 12)
   const wall = new THREE.Mesh(
     plane,
     new THREE.ShaderMaterial({
       // En vertical el foco queda bajo el título, para que arriba la pared ya sea casi negra.
-      uniforms: { tone: { value: new THREE.Color(color) }, spot: { value: wide ? [0.1, 0.1, 2.6, 1.5] : [-0.1, -0.6, 1.4, 1] } },
+      uniforms: { tone: { value: color }, spot: { value: wide ? [0.1, 0.1, 2.6, 1.5] : [-0.1, -0.6, 1.4, 1] } },
       vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: 'uniform vec3 tone;uniform vec4 spot;varying vec2 p;void main(){vec2 d=(p-spot.xy)/spot.zw;gl_FragColor=vec4(tone*(.05+.95*exp(-dot(d,d))),1.);}',
       depthTest: false,
@@ -130,9 +146,14 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
   const H = (canvas.height = wide ? 1080 : 1920)
   const g = canvas.getContext('2d', { alpha: false })!
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
+  // Si la tarjeta gráfica se reinicia, los fotogramas salen negros sin dar error. El render lo consulta y los repite.
+  renderer.domElement.addEventListener('webglcontextlost', () => (window.lost = true))
   renderer.setSize(W * detail, H * detail, false)
   renderer.toneMapping = THREE.NoToneMapping
   renderer.autoClear = false
+  // Una pared clara se come los títulos y la sombra: conserva el tono, pero en penumbra.
+  const tone = new THREE.Color(wall)
+  tone.multiplyScalar(Math.min(1, 0.22 / Math.max(tone.r, tone.g, tone.b, 1e-3)))
   const VH = wide ? 2.75 : 3.3
   const VW = (VH * W) / H
   const fov = 26
@@ -140,20 +161,62 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
   const camera = new THREE.PerspectiveCamera(fov, W / H, 0.05, 60)
   camera.position.z = VH / 2 / Math.tan((fov * Math.PI) / 360)
   const environment = (scene.environment = studioLight(renderer))
-  const backdrop = createBackdrop(renderer, wide, wall, shadow)
+  const backdrop = createBackdrop(renderer, wide, tone, shadow)
   scene.add(backdrop.group)
   const devices: Device[] = []
   const panels: THREE.Group[] = []
+  const uploads = new Map<THREE.Group, () => void>()
   const refresh = () => {
-    for (const { group, texture } of devices) if (group.visible) texture.needsUpdate = true
+    for (const { group } of devices) if (group.visible) uploads.get(group)?.()
   }
 
-  /** Añade un aparato. `ui` es su pantalla y fija la proporción del modelo. */
-  function add<B extends Body>(create: (ui: HTMLCanvasElement, environment: THREE.Texture) => B, ui: HTMLCanvasElement): Device<B> {
+  /**
+   * Chromium convierte en el procesador los lienzos que van a una textura sRGB: 0,1 s por fotograma.
+   * Aquí sube el lienzo tal cual y la tarjeta gráfica lo pasa a la textura que usan los materiales.
+   */
+  function upload(body: Body, ui: HTMLCanvasElement) {
+    const plain = new THREE.CanvasTexture(ui)
+    plain.generateMipmaps = false
+    plain.minFilter = plain.magFilter = THREE.NearestFilter
+    const { colorSpace, anisotropy, minFilter } = body.texture
+    const target = new THREE.WebGLRenderTarget(ui.width, ui.height, { colorSpace: colorSpace as THREE.ColorSpace, anisotropy, minFilter, generateMipmaps: true, depthBuffer: false })
+    const swap = (holder: { map?: unknown; value?: unknown }, key: 'map' | 'value') => {
+      if (holder[key] === body.texture) holder[key] = target.texture
+    }
+    body.group.traverse(part => {
+      if (!(part instanceof THREE.Mesh)) return
+      const material = part.material as THREE.Material
+      swap(material as { map?: unknown }, 'map')
+      if (material instanceof THREE.ShaderMaterial) for (const uniform of Object.values(material.uniforms)) swap(uniform as { value?: unknown }, 'value')
+    })
+    body.texture.dispose()
+    body.texture = target.texture
+    const material = new THREE.ShaderMaterial({
+      uniforms: { image: { value: plain } },
+      vertexShader: quadVertex,
+      // La textura de destino vuelve a codificar en sRGB.
+      fragmentShader: 'uniform sampler2D image;varying vec2 u;void main(){vec3 c=texture2D(image,u).rgb;gl_FragColor=vec4(mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)),1.);}',
+      depthTest: false,
+    })
+    uploads.set(body.group, () => {
+      plain.needsUpdate = true
+      quad.material = material
+      renderer.setRenderTarget(target)
+      renderer.render(quadScene, quadCamera)
+    })
+  }
+
+  /** Añade un aparato. `ui` es su pantalla y fija la proporción del modelo. `scale` son los píxeles del lienzo por punto: con él, `frame`, `panel` y `uv` reciben puntos. */
+  function add<B extends Body>(create: (ui: HTMLCanvasElement, environment: THREE.Texture) => B, ui: HTMLCanvasElement, scale = 1): Device<B> {
     const body = create(ui, environment)
+    upload(body, ui)
+    const { uv } = body
+    body.uv = (x, y) => uv(x * scale, y * scale)
+    const whole = new THREE.Box3().setFromObject(body.group)
     const device = Object.assign(body, {
       pose: (keys: Key[], time: number, movement?: Movement) => pose(body.group, keys, time, movement),
-      panel: (area: Area, under: string) => panel(body, ui, area, under),
+      panel: (area: Area, under: string) => panel(body, { width: ui.width / scale, height: ui.height / scale }, area, under),
+      frame: (region: Region | null, framing?: Framing) => frame(body, whole, region, framing),
     })
     // El vidrio y los rótulos son transparentes y no dan sombra.
     body.group.traverse(part => {
@@ -169,7 +232,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     for (const { group } of devices) group.visible = shown.some(device => device.group === group)
   }
 
-  function panel(body: Body, ui: HTMLCanvasElement, { x, y, width, height, radius }: Area, under: string): Panel {
+  function panel(body: Body, ui: { width: number; height: number }, { x, y, width, height, radius }: Area, under: string): Panel {
     const [left, top] = body.uv(x, y)
     const [right, bottom] = body.uv(x + width, y + height)
     const w = right - left
@@ -209,6 +272,14 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     }
   }
 
+  function frame({ uv }: Body, whole: THREE.Box3, region: Region | null, { at = 'beside', fill = 1, margin = 0, turn = [0, 0, 0] }: Framing = {}): Pose {
+    const [left, top] = region ? uv(region.x - margin, region.y - margin) : [whole.min.x, whole.max.y]
+    const [right, bottom] = region ? uv(region.x + region.width + margin, region.y + region.height + margin) : [whole.max.x, whole.min.y]
+    // Centro y tamaño del hueco, en partes del encuadre.
+    const [x, y, width, height] = at === 'center' ? [0, 0, 0.88, 0.88] : wide ? [0.24, 0, 0.48, 0.88] : [0, -0.15, 0.86, 0.66]
+    return [[(left + right) / 2, (top + bottom) / 2], [x * VW, y * VH], fill * Math.min((width * VW) / (right - left), (height * VH) / (top - bottom)), turn]
+  }
+
   /** Valores de las claves en un instante. Antes y después de ellas sigue la inercia, que se apaga al final. */
   function interpolate(rows: (readonly [number, number[]])[], time: number, rest: Movement['rest']) {
     let i = 0
@@ -228,7 +299,7 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
       const start = before ? slope((a - before[1][j]!) / (t0 - before[0]), d) : rest === 'start' || rest === 'both' ? 0 : d
       const end = after ? slope(d, (after[1][j]! - b) / (after[0] - t1)) : rest === 'end' || rest === 'both' ? 0 : d
       const inside = (2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * span * start + (-2 * u ** 3 + 3 * u * u) * b + (u ** 3 - u * u) * span * end
-      return inside + early * start + end * 0.4 * span * (1 - Math.exp(-late / (0.4 * span)))
+      return inside + early * start + end * 0.15 * span * (1 - Math.exp(-late / (0.15 * span)))
     })
   }
 
@@ -281,6 +352,35 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
   const quad = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(2, 2), accumulator)
   const quadScene = new THREE.Scene().add(quad)
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  /** Píxeles que recorre lo que más se mueve mientras el obturador está abierto. */
+  function travel(set: (time: number) => void, time: number) {
+    const corner = new THREE.Vector3()
+    const project = (at: number) => {
+      set(at)
+      scene.updateMatrixWorld()
+      camera.updateMatrixWorld()
+      const points: number[] = []
+      scene.traverseVisible(part => {
+        if (!(part instanceof THREE.Mesh) || part.parent === backdrop.group) return
+        const geometry = part.geometry as THREE.BufferGeometry
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        const { min, max } = geometry.boundingBox!
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(part.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+          // Detrás de la cámara la proyección no vale.
+          const depth = Math.max(0.2, -corner.z)
+          points.push((corner.x / depth) * camera.position.z * (W / VW), (corner.y / depth) * camera.position.z * (W / VW))
+        }
+      })
+      return points
+    }
+    const from = project(time - shutter / 2)
+    const to = project(time + shutter / 2)
+    // Una pieza que aparece a mitad del obturador cuenta como movimiento rápido.
+    if (from.length !== to.length) return Infinity
+    return from.reduce((most, value, i) => Math.max(most, Math.abs(value - to[i]!)), 0)
+  }
+
   function accumulate(count: number, background: number, prepare: (index: number) => void) {
     renderer.setClearColor(0, 1)
     renderer.setRenderTarget(sum)
@@ -307,25 +407,70 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     // Cada plano levanta los suyos en `set`. Sin esto quedarían los del plano dibujado antes.
     for (const panel of panels) panel.visible = false
     refresh()
-    accumulate(count, 0, i => {
-      backdrop.aim(i, count)
-      set(time + ((i + 0.5) / count - 0.5) * shutter)
+    const passes = Math.round(clamp(12 + 0.8 * travel(set, time), Math.min(12, count), count))
+    accumulate(passes, 0, i => {
+      backdrop.aim(i, passes)
+      // Cada pasada se desplaza menos de un píxel: suaviza bordes y textos finos sin más coste.
+      camera.setViewOffset(W, H, ((i * 0.7548776662) % 1) - 0.5, ((i * 0.569840291) % 1) - 0.5, W, H)
+      set(time + ((i + 0.5) / passes - 0.5) * shutter)
     })
+    camera.clearViewOffset()
     g.drawImage(renderer.domElement, 0, 0, W, H)
   }
 
-  /** En vertical el título va arriba: funde a negro lo que pase por detrás. */
+  /** Funde a la pared en penumbra el lado del título, arriba en vertical y a la izquierda en horizontal, para que nada pase por detrás. */
+  const dusk = `#${tone.clone().multiplyScalar(0.05).getHexString()}`
   function shade(amount: number) {
-    if (wide || amount <= 0) return
-    const gradient = g.createLinearGradient(0, 0, 0, H * 0.31)
-    gradient.addColorStop(0, `rgba(0,0,0,${0.96 * amount})`)
-    gradient.addColorStop(0.72, `rgba(0,0,0,${0.9 * amount})`)
-    gradient.addColorStop(1, 'rgba(0,0,0,0)')
+    if (amount <= 0) return
+    // Dónde empieza a aclararse y dónde termina.
+    const [solid, end] = wide ? [0.4 * W, 0.62 * W] : [0.231 * H, 0.33 * H]
+    const gradient = wide ? g.createLinearGradient(solid, 0, end, 0) : g.createLinearGradient(0, solid, 0, end)
+    for (let i = 0; i <= 8; i++) {
+      const fade = i / 8
+      const alpha = Math.round(255 * 0.985 * clamp(amount) * (1 - fade * fade * (3 - 2 * fade)))
+      gradient.addColorStop(fade, dusk + alpha.toString(16).padStart(2, '0'))
+    }
     g.fillStyle = gradient
-    g.fillRect(0, 0, W, H * 0.31)
+    if (wide) g.fillRect(0, 0, end, H)
+    else g.fillRect(0, 0, W, end)
   }
 
   const words = (lines: Line[], time: number, end = Infinity, place: Placement = { x: W / 2, y: H / 2 }) => drawWords(g, lines, time, end, place)
+
+  /** Cuánto se mete un aparato, de 0 a 1, en el lado del título de un encuadre horizontal. */
+  function covered() {
+    let left = Infinity
+    for (const { group } of devices) {
+      if (!group.visible) continue
+      const { min, max } = new THREE.Box3().setFromObject(group)
+      for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) if (z < camera.position.z) left = Math.min(left, 0.5 + (x * camera.position.z) / (camera.position.z - z) / VW)
+    }
+    return clamp((0.47 - left) / 0.08)
+  }
+
+  /**
+   * Título en el hueco que deja `device.frame`: a la izquierda en horizontal y arriba en vertical, con la pared en penumbra detrás.
+   * El tamaño sale del texto, para que la línea más larga llene el hueco. `scale` cambia el de una línea respecto a las demás.
+   * `center` lo pone en medio del encuadre, para el cierre.
+   */
+  function headline(lines: (Omit<Line, 'size'> & { scale?: number })[], time: number, end = Infinity, { entrance = 'mask', center = false }: { entrance?: Entrance; center?: boolean } = {}) {
+    const leading = center ? 1.2 : 1.04
+    const sum = lines.reduce((total, { scale = 1 }) => total + scale, 0) * leading
+    g.save()
+    const widest = Math.max(
+      ...lines.map(({ text, font, scale = 1 }) => {
+        g.font = `100px ${font}`
+        g.letterSpacing = '-1.8px'
+        return (g.measureText(text).width / 100) * scale
+      }),
+    )
+    g.restore()
+    const room = wide && !center ? 0.4 * W : 0.8 * Math.min(W, 1300)
+    const size = Math.min(room / widest, (wide ? 0.46 * H : 0.185 * H) / sum, wide ? 210 : 200)
+    // En horizontal el velo solo entra si el aparato está detrás del título: con el plano entero, la pared ya queda libre.
+    if (!center) shade(wide ? covered() : 1)
+    words(lines.map(({ scale = 1, ...line }) => ({ ...line, size: size * scale })), time, end, { ...(center ? { x: W / 2, y: H / 2 } : wide ? { x: W * 0.25, y: H / 2 } : { x: W / 2, y: H * 0.15 }), entrance, leading })
+  }
 
   /**
    * Recorte de una persona en el plano de la pantalla, que puede salirse del aparato.
@@ -412,5 +557,5 @@ export function createStage({ canvas, wide, shutter = 0.42 / 30, samples = 28, f
     }
   }
 
-  return { g, W, H, X: W / 2, Y: H / 2, VW, VH, scene, camera, add, only, render3D, words, shade, cutout, stack }
+  return { g, W, H, X: W / 2, Y: H / 2, VW, VH, scene, camera, add, only, render3D, headline, words, shade, cutout, stack }
 }

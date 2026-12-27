@@ -1,140 +1,102 @@
 # 3D device film
 
-One absolute timeline drives everything. `timeline()` in `scene.ts` lists shots as `[function, beats]`, and each function receives the beat since its start. `window.draw(t)` rebuilds the frame from `t` alone, so frames can render in any order and any still can be reviewed without playing the video.
+One absolute timeline drives everything: `window.draw(t)` rebuilds the frame from `t` alone, so frames render in any order and any still can be reviewed without playing the video. Only `scene.ts` changes. Its API is in [api.md](api.md): read both files in the same command and leave the engine closed.
+
+## Steps
+
+Follow them in order. Each one is a single command, and the whole film usually needs one or two rounds of stills.
+
+1. **Create it** from the project, with the user's permission (see SKILL.md), and read the example. `<skill>` is the folder of this skill:
+
+   ```sh
+   sh <skill>/scripts/setup.sh app film && cat film/scene.ts
+   ```
+
+   `app`: phone, tap, detail of the result, closing. `web`: the same film with a browser window and a click. `both`: phone where something is created and browser window where it arrives. `suite`: laptop that opens, browser in layers, and laptop with phone, 17 seconds, with `dashboard.ts` as the interface. `photo`: phone, rear lens, full-bleed photo, and cover, with `media/before.jpg` and `after.jpg` to replace.
+2. **Write `scene.ts`** in one go: the colors, fonts, `areas`, and `drawUI` of the product, then the shots and the type. Nothing of the example's look stays: use the font and accent of the brief for titles too.  Keep the structure of the example: one `drawUI(since)` where every change comes from the same instant, `areas` shared by drawing and camera, `device.frame` for each pose.
+3. **Look at stills** at the start, the action, the middle of each transition, and the end. It writes one sheet with all of them, labelled with their time. Open only that image:
+
+   ```sh
+   cd film && ./motion render-device reel tmp/a- 0.3 1.2 1.6 2.2 3.2 4.6 5.3 6.4 7.5   # tmp/a-sheet.jpg
+   ```
+
+   Check the list in [Before the full render](#before-the-full-render), fix everything at once, and repeat with the times that changed.
+4. **Render** each format. Run it in the foreground with a time limit of 10 minutes: 8 seconds of film take one to two minutes on an integrated graphics card. It prints the time left and ends with the review, so there is no need to run `review` again. If your tools force it into the background, wait for the process to end, never for a fixed time.
+
+   ```sh
+   ./motion render-device reel reel.mp4   # 1080 × 1920, 30 fps. `wide` is 1920 × 1080
+   ```
+5. **Add sound** if the brief asks for it, with `./motion sound` ([sound.md](sound.md)). Then open the contact sheet and deliver.
+
+More about the tools:
+
+- `./motion NAME` runs any script of the skill inside the production folder, so paths are relative to it, `./motion bun add PACKAGE` adds a dependency, and `./motion serve` opens the timeline in a browser to scrub it (`index.html?f=reel` is vertical).
+- **Interface:** draw it on the `ui` canvas at three times the size of a phone in points, or twice the size of a desktop page, three times if a shot gets close to it. Use real screenshots where the result depends on native code. Never present sample figures as real.
+- **Fonts:** `./motion bun add @fontsource/NAME`. The files are `node_modules/@fontsource/NAME/files/NAME-latin-WEIGHT-normal.woff2` or `-italic`. Instrument Serif and Inter come installed.
+- **Drafts:** `DRAFT=1` renders at half resolution with fewer motion blur passes, to judge rhythm or music. `FROM` and `TO`, in frames, render one section. Skip the draft in short films: the stills are enough. Never deliver a draft.
+- **Interrupted render:** run the same command again and it continues from the last finished block of 60 frames, kept in `reel.mp4.parts`. It starts over when a loaded file, the options, Chromium, or the graphics card changed. Delete that folder to discard the render.
+- **Graphics:** the script measures how many pages to render in parallel, and repeats the frames lost if the graphics card resets. Render one video at a time. Without a graphics card it uses the processor and takes several seconds per frame. `PAGES`, `GL` (Chromium's graphics flags), and `CHROME` (another browser) override its choices.
+- **Downloads** go to `~/.local/share/ui-motion-video` and the Playwright cache (`~/.cache/ms-playwright`, or `~/Library/Caches/ms-playwright` on macOS). If Chromium lacks system libraries, the setup prints the command that installs them. It needs an administrator, so let the user run it.
 
 ## Structure that works
 
-These come from the Granea launch film (57 s, 95 beats at 100 BPM):
-
-1. **Open inside the action.** Start in a macro of the control while something is already moving, then pull back until the whole phone and the hook line are visible.
-2. **Alternate scales.** Follow a phone shot with full-bleed photos, and a wide phone with a macro. Do not leave the phone at the same size for more than four beats.
+1. **Open inside the action.** Start in a macro of the control while something already moves, then pull back until the whole device and the hook line are visible.
+2. **Alternate scales.** Follow a device shot with full-bleed photos, and a wide shot with a macro. Never keep the device at one size for more than four beats.
 3. **Turn numbers and features into images.** Fill a numeral with photos and fly through one of its strokes. Enter the rear lens to reach the next shot. Wrap the phone in a film strip that develops, then lay the frames out as a contact sheet.
-4. **Show cause and effect.** Move the control and the picture with the same value. On full-bleed looks, begin with the original photo and wipe to the result.
-5. **Speed up.** Show the first looks for two beats each and the last ones for one beat.
-6. **Close quietly** on a plain background with the icon, name, promise, and where to get it.
+4. **Show cause and effect.** Move the control and the picture with the same value. On full-bleed results, begin with the original and wipe to the result.
+5. **Speed up.** Two beats each for the first items of a series, one beat for the last ones.
+6. **Close quietly** with the icon, name, promise, and where to get it, on the same wall or a plain background. A cut from a dark shot to a light one is a flash: fade or wipe instead.
 
-Use two to five words per shot. Pair a roman line with a larger italic accent line. Keep type and phone on opposite sides in 16:9. In 9:16 put type above the phone and call `shade()` so whatever passes behind fades to black.
+Use two to five words per shot: a roman line paired with an italic or accent line, drawn with `headline`. It sizes and places the type in both formats, and `device.frame` leaves that room free.
+
+In a short film of one action these are the minimum, and the example already does them:
+
+- The tap happens while the control is large. The camera pulls back right after the tap, and the figures change while it does, so the viewer sees the old state and the new one.
+- `fill` stays at 1 or more. A smaller device leaves the frame empty and the interface unreadable on a phone.
+- Another shot gets close to the result, with its panel lifted.
+- Every shot has its own title, and nothing stays still or without a title for more than a second and a half.
 
 ## Devices
 
-| Factory | Use it for | Extras |
-| --- | --- | --- |
-| `createPhone` | Mobile apps and responsive sites | `lens`, to fly into the rear camera |
-| `createLaptop` | Web apps and SaaS in context | `open(angle)`: 0 is closed, 110 is in use |
-| `createBrowser({ address, title, dark })` | Landing pages and shots about the interface alone | `drawBar` draws the same toolbar on any canvas |
+| Factory | Use it for |
+| --- | --- |
+| `createPhone` | Mobile apps and responsive sites |
+| `createLaptop` | Web apps and SaaS in context |
+| `createBrowser` | Landing pages and shots about the interface alone |
 
-`add(factory, canvas)` puts a device on the stage, and the canvas sets the proportions of its screen. A stage can hold several devices, and two of them can share a canvas. Choose which ones appear in a shot with `only()`. All models are generic: do not add the logo or distinctive parts of a real brand.
-
-- **Laptop lid:** the screen is the device's origin and the base turns around the hinge. To open the lid while the base stays still, add `112 - angle` to the pitch of the pose, as `opening` does in `scene-web.ts`.
-- **Layers:** `device.panel(area, under)` lifts a card off the page with `lift(height)`. Pass the page color as `under` to fill the hole. Lift three to five cards, one after another. Call `lift` inside `render3D`: panels go back down at the start of every frame, so a shot never inherits the cards of another.
-- **Several devices:** drive every screen with the same value so they change together. Bring the smaller device forward with `group.position.z`.
-- **Desktop pages in 9:16:** the full page is too small to read. Show the whole device briefly, then stay in macros of one card or control.
-
-## Build
-
-On Linux or macOS, `setup.sh` installs whatever is missing among Bun, FFmpeg, and Chromium, and creates a folder with a working example:
-
-```sh
-sh .agents/skills/ui-motion-video/scripts/setup.sh app film   # phone
-sh .agents/skills/ui-motion-video/scripts/setup.sh web film   # laptop, browser window, and phone
-cd film
-./motion serve                                # scrub the timeline in a browser
-./motion render-device wide still- 0.5 2.4 5  # stills only
-DRAFT=1 ./motion render-device wide draft.mp4 # faster and softer, for checking pace
-./motion render-device wide wide.mp4
-./motion render-device reel reel.mp4
-```
-
-`./motion NAME` runs any script of the skill from the production folder, and `./motion bun add PACKAGE` adds a dependency. Run the setup with permission from the user, since it downloads about 600 MB the first time. Downloads go to `~/.local/share/ui-motion-video` and the Playwright browser cache (`~/.cache/ms-playwright`, or `~/Library/Caches/ms-playwright` on macOS). Playwright only installs Chromium. `Bun.WebView` controls it, on macOS too, so a project renders the same on both systems. If Chromium lacks system libraries, the setup prints the command that installs them. It needs an administrator, so let the user run it.
-
-- **App example:** replace `media/before.jpg` and `media/after.jpg`, which start as sample gradients.
-- **Web example:** `dashboard.ts` draws an interface with invented data. Replace it with the product's screens, drawn from its code or captured at 2x, and never present sample figures as real.
-
-The renderer prints the graphics card it found. Without one it draws with the processor, which takes several seconds per frame. `GL` overrides Chromium's graphics flags, `CHROME` selects another browser, and `PAGES` sets how many pages render in parallel.
-
-If a render stops halfway, run the same command again and it continues from the last finished block of 60 frames. Until it ends, the blocks stay in `wide.mp4.parts`. The render starts over when any file loaded by the page, the options, Chromium, or the graphics card changed, so two versions never mix. Delete that folder to discard an unfinished render.
-
-Use `DRAFT=1` while adjusting shots, cuts, and music. It keeps every shot, the timing, the size, and the frame rate, but draws the 3D scene at half resolution with 8 motion blur passes instead of 28. Combine it with `FROM` and `TO`, in frames, to review one section. In the browser, open `index.html?draft`. Check small text and final sharpness in a full render, and never deliver a draft. Covers ignore `DRAFT`.
-
-- **Interface:** draw it on the `ui` canvas at three times the product's size in points. Take sizes, colors, icons, and strings from the product code. Use real screenshots where the result depends on native code.
-- **Poses:** each `device.pose` key is `[time, point on the device, place in the frame, scale, [pitch, yaw, roll]]`. Anchor macros to the control with `device.uv(x, y)`. Interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop.
-- **Files:** `engine.ts` holds the stage, poses, panels, blur, and cover layers. `phone.ts`, `laptop.ts`, and `browser.ts` are the models, built with `shapes.ts`. `motion.ts` has the easings and animated type. Most productions only change `scene.ts`.
-- **Motion blur:** each frame averages 28 renders. If fast spins show separate copies of an edge, shorten `shutter` before raising `samples`.
-- **Glass:** Three.js ignores `envMapIntensity` when the environment comes from the scene. Assign `envMap` to the material, or its reflections will wash out the screen.
+- **Laptop lid:** to open the lid while the base stays still, add `112 - angle` to the pitch of the pose, as `opening` does in the `suite` example.
+- **Layers:** lift three to five cards off the page with `panel`, one after another.
+- **Several devices:** drive every screen with the same value so they change together. To pass something from one to the other, start from `both`. Bring the smaller device forward with `group.position.z`.
+- **Desktop pages:** the full page is hard to read beside a title, and more so in 9:16. Show it whole briefly, and frame the area that matters, without the sidebar, in the other shots.
 
 ## Movement with weight
 
-- **Cuts:** shots start and end in motion, so a cut keeps the energy. Pass `{ rest: 'end' }` to `pose` when the next shot continues from the same pose, `{ rest: 'start' }` in that next shot, and `{ rest: 'both' }` for a calm moment.
-- **Rotation:** it arrives 0.2 beats after the position, as it would in a heavy object. Change it with `lag`, or use 0 when the angle must match an exact instant.
-- **Floating:** pass a different `seed` to `createStage` in each video so that they do not all sway alike. Lower `float` for a sober tone, and use 0 in shots with small text.
-- **Bounce:** use `spring(time, peak, bounce)` for light things that react: a card that lifts, a button, a badge. Never use it on the camera or on the whole device. Keep `bounce` at 0.12 or less.
-- **Type:** `words` accepts `entrance`: `rise` comes up out of focus, `mask` slides from behind an edge, `punch` lands on a beat, and `track` closes the letter spacing. Choose one for the whole video according to the brand, and save a second one for the key moment or the closing.
+- **Keys:** interpolation keeps the camera moving through the keys, so put them where the shot should arrive, not where it should stop. Take every pose from `device.frame(area, { fill, turn })`, which fits the control or the whole device beside the title, and change only the turn between keys.
+- **Cuts:** shots start and end in motion, so a cut keeps the energy. Pass `{ rest: 'end' }` when the next shot continues from the same pose, `{ rest: 'start' }` in that next shot, and `{ rest: 'both' }` for a calm moment.
+- **Rotation** arrives 0.2 beats after the position, as in a heavy object. Change it with `lag`, or use 0 when the angle must match an exact instant.
+- **Touch and click:** show them with `touch()` or `pointer()` on the interface, and press the control at the same instant. Do not model fingers or hands: they look like plastic.
+- **Floating:** pass a different `seed` to `createStage` in each video so they do not all sway alike. Lower `float` for a sober tone, and use 0 in shots with small text.
+- **Bounce:** `spring` is for light things that react: a card that lifts, a button, a badge. Never use it on the camera or the whole device. Keep `bounce` at 0.12 or less.
+- **Type:** choose one `entrance` for the whole video according to the brand, and save a second one for the key moment or the closing.
+- **Motion blur:** fast shots use up to `samples` passes and slow ones fewer. If fast spins show separate copies of an edge, shorten `shutter` before raising `samples`.
 
 ## Light and shine
 
 A film where everything shines looks artificial. Decide what deserves the light in each shot.
 
-- **One shiny thing per shot:** a metal edge, a reflection crossing the glass, or a lit logo. If two compete, dim one. The screen already is the brightest surface, so keep the rest darker than it.
-- **Effects with a reason:** use mirror floors, lens flares, and glows only when they tell something, such as a headlight turning on. Show each one once and briefly, not as the background of the whole video.
-- **Reflections on the screen:** they may cross while the device turns, but the interface must be clean when the viewer has to read it. The second argument of `glassMaterial` sets their strength.
-- **Materials:** metal and glass use `worn(material, from, to)`, which varies the polish in broad patches. Keep the difference under 0.07 on metal, or it looks dirty. Apply it to any object you model, with roughness of 0.25 or more unless it really is a mirror. Do not add film grain unless the brief asks for it.
-- **Wall and shadow:** devices stand in front of a dimly lit wall and cast a real shadow on it. Set the color with `wall` in `createStage`, using a dark tone of the brand, and the strength with `shadow`. On `wall: '#000'` the shadow cannot be seen and the device floats. `shade()` fades to black, so do not combine it with a light wall.
+- **One shiny thing per shot:** a metal edge, a reflection crossing the glass, or a lit logo. If two compete, dim one. The screen is the brightest surface, so keep the rest darker.
+- **Effects with a reason:** mirror floors, lens flares, and glows only when they tell something, such as a headlight turning on. Show each once and briefly, never as the background of the whole video.
+- **Reflections on the screen** may cross while the device turns, but the interface must be clean when the viewer has to read it. The second argument of `glassMaterial` sets their strength.
+- **Materials:** on any object you model, vary the polish with `worn(material, from, to)`. Keep the difference under 0.07 on metal, or it looks dirty, and roughness at 0.25 or more unless it really is a mirror. Assign `envMap` to a glass material: Three.js ignores `envMapIntensity` when the environment comes from the scene, and the reflections wash out the screen. No film grain unless the brief asks for it.
+- **Wall and shadow:** devices stand in front of a dimly lit wall and cast a real shadow on it. Set `wall` in `createStage` to a dark tone of the brand, and the strength with `shadow`. On `wall: '#000'` the shadow cannot be seen and the device floats. `shade()` fades to the dark edge of that wall.
 
-Before the full render, look at the stills at a small size. If your eye goes to a reflection before the interface or the text, lower it.
+## Before the full render
 
-## Start from a screen recording
+Look at the sheet at a small size and answer each question for every format:
 
-A recording of the real app gives exact type, spacing, and animations. Ask for one when the source code is not available.
-
-- **Frames:** extract only the useful ranges as JPEG with FFmpeg at 30 fps, and draw them on a `ui` canvas of the same size. Load them with `onload` and skip `decode()`, since hundreds of decoded full-size frames do not fit in memory.
-- **Loops:** play short clips forward and backward so the end of the recording never shows. Skip frames where the content is still fading in.
-- **Privacy:** leave out the home screen, names, faces, photos, and unflattering real figures. Redraw the status bar.
-- **Missing states:** draw completed, success, or empty states on top of the real frame, copying sizes and colors from the store screenshots. Tell the user which states are recreated and which figures are samples.
-- **Cutouts:** illustrations on plain white can be keyed out by brightness. Place them on the brand color, or let one leave the phone on the cover.
-
-## Photos
-
-Use authorized photos with at least 2000 px on the long side. Save the author and link of each one in a credits file. Avoid visible brands, ads, and album covers. Crop 16:9 and 9:16 separately around the subject and check both.
-
-For Granea, develop photos with the app's own shaders instead of imitating them with CSS filters:
-
-```sh
-bun .agents/skills/ui-motion-video/scripts/granea-looks.ts photo.jpg out.jpg '{"camera":"silver","crop":"16:9"}'
-```
-
-To animate a slider, render the value in steps, such as every 4 points, and blend the two nearest images.
-
-## Music and sound
-
-Choose the music before fixing the timeline. `./motion beats song.mp3` prints the tempo, first beat, and energy per bar. Set the beat length from it, start the track so that its fullest section enters on the key shot, and cut on a beat to reach its ending. Check the license and hand over the required credit.
-
-Synthesize shutters, wheel ticks, and sweeps at the same beats as the gestures. Lower the music under them with `sidechaincompress` and normalize to -14 LUFS with peaks at or below -1 dBTP. Also deliver a silent copy.
-
-## Cover
-
-Compose the cover as its own picture. A frame from the video with type over it looks flat in a feed.
-
-- **Idea:** let the subject break out of the phone. The photo sits in the interface, and a cutout of the person continues past the edges of the device with the same perspective. An object in front, such as a film strip, adds depth and hides where the cutout ends.
-- **Contrast:** keep the mood of the video. On a dark background, put a colored glow behind the phone so its black edges and the film strip stay visible, and use the brand accent for the key words. For Granea, use dark tones: the light cream version was rejected.
-- **Safe area:** at 1080 × 1920 the profile grid keeps the central 1080 × 1440, from y=240 to y=1680. Fit the title, face, and gesture inside it, then check the crop at 250 px wide.
-- **Photo:** choose one where the whole subject is in frame, with the head and elbows uncut. Remove brands from objects.
-
-`window.cover` in `scene.ts` draws the background and title, poses the phone, and stacks the layers from back to front with their shadows. The person is a plane inside the 3D scene, so it always follows the phone's perspective. From the production folder:
-
-```sh
-./motion bun add onnxruntime-node
-./motion cutout media/after.jpg media/person.png
-COVER=1 ./motion render-device reel cover.png
-```
-
-Set the photo's x, y, and width in interface points, and use the same values in `drawUI` so the picture on the screen and the cutout line up. `clip` is the y where the person ends, normally the bottom of the viewfinder. To put an object in front, add it to the scene and append a layer to `stack`.
-
-The first cutout downloads a 214 MB model to `~/.cache/ui-motion-video`, or to `MODEL_DIR`. Rotate the photo upright before cutting it out. Inspect hair and edges at 200%.
-
-## Review
-
-Render a contact sheet of stills for each format before the full render, with frames from the middle of every transition. Look for type over the phone, exposed edges, reflections that hide the screen, and subjects cut by the crop. Then run `./motion review wide.mp4` on each final file. It rewrites the contact sheet next to the video and ends with a list of warnings:
-
-- **Flashes:** more than three per second over a quarter of any window a third of the frame wide and high, following WCAG 2.3.1, with saturated red counted apart. Each warning gives the time and area. Lower the contrast or hold the light longer. Cuts in a fast montage are not always flashes, but keep full-frame changes under about three per second.
-- **Sound level:** outside -14 ± 1 LUFS, or a true peak above -1 dBTP.
-- **Sync:** pass the times of the shutters, ticks, and other effects, as in `./motion review wide.mp4 1.2 3.4`. It looks for the strongest sound and picture change within 0.15 s of each time and warns when they are more than 60 ms apart. The measurement is accurate to about one frame. Loud music or a moving camera can hide a hit, so check the rows marked `-` by ear. Without times it lists the cuts and their nearest sound for information only.
+- Does the first frame already show the product and something moving?
+- Is every word readable, inside the frame, and clear of the device, the finger, and the interface behind it?
+- Is the control that causes the change visible when it is pressed, and the result large enough to read on a phone?
+- Do the numbers, badges, and rows show the old state before the action and the same new one in every shot after it?
+- Do the interface texts fit inside their cards, with even margins?
+- Is any frame empty, or does an exposed edge or reflection catch the eye first?

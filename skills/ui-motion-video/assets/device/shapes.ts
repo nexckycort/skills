@@ -9,7 +9,7 @@ export interface Body {
   /** Metales del cuerpo. La portada los suaviza para que el reflejo no se vea punteado. */
   metals: THREE.MeshStandardMaterial[]
   /** Interfaz, tomada del lienzo que recibe el aparato. */
-  texture: THREE.CanvasTexture
+  texture: THREE.Texture
   /** Punto de la interfaz, en píxeles del lienzo, dentro del aparato. */
   uv(x: number, y: number): Point
   screenDepth: number

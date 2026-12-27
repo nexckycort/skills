@@ -5,6 +5,8 @@ declare global {
     duration: number
     draw(time: number): void | Promise<void>
     ready: Promise<void>
+    /** La tarjeta gráfica se reinició: lo dibujado desde entonces no vale. */
+    lost?: boolean
     /** Devuelve la portada como PNG en una URL de datos. */
     cover(): Promise<string>
   }
