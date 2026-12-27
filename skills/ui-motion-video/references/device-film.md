@@ -111,4 +111,8 @@ The first cutout downloads a 214 MB model to `~/.cache/ui-motion-video`, or to `
 
 ## Review
 
-Render a contact sheet of stills for each format before the full render, with frames from the middle of every transition. Look for type over the phone, exposed edges, reflections that hide the screen, and subjects cut by the crop. Then run `./motion review` on the final files. Cuts in a fast montage are not flashes, but keep full-frame changes under about three per second.
+Render a contact sheet of stills for each format before the full render, with frames from the middle of every transition. Look for type over the phone, exposed edges, reflections that hide the screen, and subjects cut by the crop. Then run `./motion review wide.mp4` on each final file. It rewrites the contact sheet next to the video and ends with a list of warnings:
+
+- **Flashes:** more than three per second over a quarter of any window a third of the frame wide and high, following WCAG 2.3.1, with saturated red counted apart. Each warning gives the time and area. Lower the contrast or hold the light longer. Cuts in a fast montage are not always flashes, but keep full-frame changes under about three per second.
+- **Sound level:** outside -14 ± 1 LUFS, or a true peak above -1 dBTP.
+- **Sync:** pass the times of the shutters, ticks, and other effects, as in `./motion review wide.mp4 1.2 3.4`. It looks for the strongest sound and picture change within 0.15 s of each time and warns when they are more than 60 ms apart. The measurement is accurate to about one frame. Loud music or a moving camera can hide a hit, so check the rows marked `-` by ear. Without times it lists the cuts and their nearest sound for information only.
